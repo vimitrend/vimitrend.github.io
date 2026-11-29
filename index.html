@@ -1280,21 +1280,23 @@ async function vtMakeShortOrderLink(items){
   return window.location.origin + '/p.html#order=' + safe;
 }
 
-async function cartMessage(){
+async function cartMessage(cust, orderId){
   try {
     // Compact per-product records; all selected products and variants are retained.
-    const orderData=CART.map(x=>({n:x.naam,p:x.price||0,pk:packOf(x),ci:x.colorIdx!=null?x.colorIdx:0,c:x.color||'',s:x.size||'',q:x.qty||1}));
+    const cuTxt=cust&&cust.mobile?((cust.name?cust.name+' • ':'')+cust.mobile):'';
+    const orderData=CART.map(x=>({n:x.naam,p:x.price||0,pk:packOf(x),ci:x.colorIdx!=null?x.colorIdx:0,c:x.color||'',s:x.size||'',q:x.qty||1,cu:cuTxt,oid:orderId||''}));
+    const custLines=(cust&&cust.mobile)?('\n\n'+(orderId?'🆔 Order ID: '+orderId+'\n':'')+(cust.name?'👤 '+cust.name+'\n':'')+'📱 Mobile: '+cust.mobile):'';
     const pdfLink=await vtMakeShortOrderLink(orderData);
     const sn=SITE_CFG.shopName||'Vimi Trend';
     const tmpl=SITE_CFG.waPdfMsg||'';
-    if(tmpl) return tmpl.replace('{link}',pdfLink).replace('{shop}',sn);
-    return 'Hello '+sn+',\n\n📄 Order PDF:\n'+pdfLink+'\n\nPlease confirm availability.';
+    if(tmpl) return tmpl.replace('{link}',pdfLink).replace('{shop}',sn)+custLines;
+    return 'Hello '+sn+',\n\n📄 Order PDF:\n'+pdfLink+'\n\nPlease confirm availability.'+custLines;
   }catch(e){
     const sn=SITE_CFG.shopName||'Vimi Trend';
-    return 'Hello '+sn+',\nMujhe order karna hai. Please confirm availability.';
+    return 'Hello '+sn+',\nMujhe order karna hai. Please confirm availability.'+((cust&&cust.mobile)?('\n\n'+(orderId?'🆔 Order ID: '+orderId+'\n':'')+'📱 Mobile: '+cust.mobile):'');
   }
 }
-async function cartLink(){ return 'https://wa.me/' + WA_NUMBER + '?text=' + encodeURIComponent(await cartMessage()); }
+async function cartLink(cust, orderId){ return 'https://wa.me/' + WA_NUMBER + '?text=' + encodeURIComponent(await cartMessage(cust, orderId)); }
 
 function cartRefresh(){
   const n = cartCount();
@@ -1354,6 +1356,14 @@ function cartDraw(){
   tot.append(a, b); box.appendChild(tot);
   const note = document.createElement('p'); note.className = 'cart-note'; note.textContent = 'This entire list will be sent in a single WhatsApp message.'; box.appendChild(note);
 
+  const cf = document.createElement('div'); cf.style.cssText = 'margin:12px 0 4px;display:grid;gap:8px';
+  let _sv = {}; try{ _sv = JSON.parse(localStorage.getItem('vt_cust') || '{}') || {}; }catch(e){}
+  const _mk = (id, ph, type, val, mode, ac) => { const i = document.createElement('input'); i.id = id; i.type = type; i.placeholder = ph; i.value = val || ''; i.autocomplete = ac; if(mode) i.inputMode = mode; i.style.cssText = 'width:100%;box-sizing:border-box;padding:11px 12px;border:1.5px solid #d9d0bf;border-radius:10px;font-size:.92rem;font-family:inherit;background:#fff;color:#3b3025'; return i; };
+  const cN = _mk('vtCName', 'Your name (optional)', 'text', _sv.name, '', 'name'); cN.maxLength = 60;
+  const cM = _mk('vtCMobile', 'Your mobile number * (we confirm your order here)', 'tel', _sv.mobile, 'numeric', 'tel'); cM.maxLength = 16;
+  const _saveCust = () => { try{ localStorage.setItem('vt_cust', JSON.stringify({ name: cN.value, mobile: cM.value })); }catch(e){} cM.style.borderColor = '#d9d0bf'; };
+  cN.addEventListener('input', _saveCust); cM.addEventListener('input', _saveCust);
+  cf.append(cN, cM); box.appendChild(cf);
   const send = document.createElement('a'); send.className = 'cart-send'; send.target = '_blank'; send.rel = 'noopener';
   send.href = '#'; send.dataset.track = 'Order List'; send.dataset.what = CART.map(x => x.naam).join(' | ');
   send.innerHTML = '<svg viewBox="0 0 32 32"><path d="M16 2C8.3 2 2 8.3 2 16c0 2.6.7 5.1 2 7.3L2 30l6.9-1.8c2.1 1.2 4.5 1.8 7.1 1.8 7.7 0 14-6.3 14-14S23.7 2 16 2z"/></svg>';
@@ -1361,12 +1371,24 @@ function cartDraw(){
   send.addEventListener('click', async e => {
     e.preventDefault();
     if(!CART.length) return;
+    const nmEl = document.getElementById('vtCName'), mbEl = document.getElementById('vtCMobile');
+    const mob = VT.cleanMobile(mbEl ? mbEl.value : '');
+    if(!mob){ if(mbEl){ mbEl.style.borderColor = '#b3423a'; mbEl.focus(); } toast('Please enter a valid 10-digit mobile number so we can confirm your order.'); return; }
+    const cust = { name: (nmEl ? nmEl.value : '').replace(/[<>]/g, '').trim().slice(0, 60), mobile: mob };
     // Open the tab synchronously so Android/Chrome popup blocking does not stop WhatsApp.
     const waTab = window.open('about:blank', '_blank');
     try{ sessionStorage.setItem('vt_order_waiting_confirmation', '1'); }catch(err){}
+    let sub = { ok:false };
+    try{ sub = await VT.submitOrder(cust, CART); }catch(err){}
+    if(!sub.ok && (sub.status === 409 || sub.status === 400 || sub.status === 429)){
+      try{ if(waTab) waTab.close(); }catch(x){}
+      try{ sessionStorage.removeItem('vt_order_waiting_confirmation'); }catch(err){}
+      toast(sub.status === 409 ? VT.stockMsg(sub) : (sub.error || 'Could not place the order. Please check your details.'));
+      return;
+    }
     cartRefresh(); cartClose();
     try{
-      const waLink = await cartLink();
+      const waLink = await cartLink(cust, sub.ok ? sub.id : '');
       if(waTab){ try{ waTab.opener=null; }catch(x){} waTab.location.href=waLink; }
       else window.location.href=waLink;
       toast('WhatsApp khul raha hai — order bhejne ke baad yahan wapas aayein.');
@@ -1988,6 +2010,7 @@ async function getEffectiveDecor(){
   CURRENT_DECOR = await getEffectiveDecor();
   CURRENT_HL = await getEffectiveHL();
   renderCatalog();
+  window.__vtProductsReady = true; try{ if(window.VT) VT.onProducts(); }catch(e){}
 })();
 </script>
 <script>
@@ -2115,6 +2138,218 @@ async function getEffectiveDecorSlides(){
   SLIDES_READY = true; applySlider(true);
 })();
 </script>
+<script>
+/* =====================================================================
+   VIMI SYNC — Orders + Stock (Cloudflare Worker + D1)
+   Is file me koi password / secret nahi hai. Database sirf Worker ke through khulta hai.
+   Admin key sirf is tab ki memory (sessionStorage) me rehti hai, tab band => hat jaati hai.
+===================================================================== */
+window.VT_D1 = true;
+const VT_API_BASE = 'https://vimi-trend-links.vimitrend.workers.dev';
+function vtEsc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c])); }
+window.VT = (function(){
+  const VT = {};
+  const KEY_NAME = 'vt_adm_key', LEG_KEY = 'vt_orders', LEG_DONE = 'vt_orders_migrated', CACHE_KEY = 'vt_orders_d1';
+  const ls = { get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }, set(k,v){ try{ localStorage.setItem(k,v); }catch(e){} } };
+  let memKey = '';
+
+  /* ---------- helpers ---------- */
+  VT.cleanMobile = raw => {
+    let d = String(raw == null ? '' : raw).replace(/\D/g, '');
+    if(d.length === 12 && d.startsWith('91')) d = d.slice(2);
+    if(d.length === 11 && d[0] === '0') d = d.slice(1);
+    if(d.length === 10 && !/^[6-9]/.test(d)) return '';
+    return (d.length >= 10 && d.length <= 15) ? d : '';
+  };
+  VT.fmtMobile = m => /^\d{10}$/.test(m || '') ? m.slice(0,5) + ' ' + m.slice(5) : (m || '');
+  VT.stockKey = (p, ci, label) => {
+    const hasV = !!(p.variantSizes && p.variantSizes[ci] && p.variantSizes[ci].length);
+    return p.naam + '|' + (hasV ? ci : '*') + '|' + String(label || '').toLowerCase();
+  };
+  VT.slots = () => { // har (product, size) jiska stock tracked hai
+    const out = [];
+    const all = [].concat(typeof CURRENT_PRODUCTS !== 'undefined' ? CURRENT_PRODUCTS : [], typeof CURRENT_DECOR !== 'undefined' ? CURRENT_DECOR : []);
+    all.forEach(p => {
+      (p.sizes || []).forEach(s => out.push({ s, key: p.naam + '|*|' + String(s.label || '').toLowerCase() }));
+      (p.variantSizes || []).forEach((arr, ci) => { if(arr && arr.length) arr.forEach(s => out.push({ s, key: p.naam + '|' + ci + '|' + String(s.label || '').toLowerCase() })); });
+    });
+    return out;
+  };
+  const tracked = s => s && s.qty !== undefined && s.qty !== null && String(s.qty).trim() !== '' && Number(s.qty) >= 0;
+
+  async function api(path, opt){
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), (opt && opt.timeout) || 12000);
+    try{
+      const r = await fetch(VT_API_BASE + path, Object.assign({ cache: 'no-store', signal: ctl.signal }, opt));
+      let j = {}; try{ j = await r.json(); }catch(e){}
+      j.status = r.status; if(!r.ok) j.ok = false; return j;
+    }catch(e){ return { ok: false, offline: true, status: 0, error: 'Internet / server se connect nahi ho paya.' }; }
+    finally{ clearTimeout(t); }
+  }
+
+  /* ---------- customer: order server par save ---------- */
+  VT.submitOrder = async (cust, cart) => {
+    const all = [].concat(typeof CURRENT_PRODUCTS !== 'undefined' ? CURRENT_PRODUCTS : [], typeof CURRENT_DECOR !== 'undefined' ? CURRENT_DECOR : []);
+    const items = cart.map(x => {
+      const pk = (typeof packOf === 'function') ? packOf(x) : 1; const qty = (x.qty || 1) * (pk || 1);
+      const p = all.find(z => z.naam === x.naam); const ci = x.colorIdx != null ? x.colorIdx : 0;
+      return { product: x.naam, colour: x.color || '', ci, size: x.size || '', qty, amount: Math.round((x.price || 0) * qty), key: p ? VT.stockKey(p, ci, x.size || '') : '' };
+    });
+    const sig = JSON.stringify([cust.mobile, items]);
+    try{ const last = JSON.parse(sessionStorage.getItem('vt_last_order') || 'null'); if(last && last.sig === sig && Date.now() - last.ts < 30 * 60 * 1000) return { ok: true, id: last.id, reused: true }; }catch(e){}
+    const r = await api('/api/order', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: cust.name, mobile: cust.mobile, items }), timeout: 15000 });
+    if(r.ok && r.id){ try{ sessionStorage.setItem('vt_last_order', JSON.stringify({ sig, id: r.id, ts: Date.now() })); }catch(e){} }
+    return r;
+  };
+  VT.stockMsg = r => {
+    const s = (r.short && r.short[0]) || null; if(!s) return r.error || 'Some items are out of stock. Please reduce the quantity.';
+    const parts = String(s.key).split('|');
+    return 'Only ' + s.available + ' pcs left for ' + parts[0] + (parts[2] ? ' (size ' + parts[2].toUpperCase() + ')' : '') + '. Please reduce the quantity.';
+  };
+
+  /* ---------- stock: sab visitors ke liye live ---------- */
+  let stockRev = null; VT.lastStock = {};
+  VT.applyStock = map => {
+    let changed = false;
+    VT.slots().forEach(({ s, key }) => { if(map && key in map && (!tracked(s) || Number(s.qty) !== map[key])){ s.qty = map[key]; changed = true; } });
+    return changed;
+  };
+  function redrawStock(){
+    try{ if(typeof renderCatalog === 'function') renderCatalog(); }catch(e){}
+    try{ const sh = document.getElementById('pickSheet'); if(sh && sh.classList.contains('open') && typeof PK !== 'undefined' && PK && typeof pickDraw === 'function') pickDraw(); }catch(e){}
+  }
+  VT.pullStock = async force => {
+    const j = await api('/api/stock' + ((!force && stockRev != null) ? '?rev=' + stockRev : ''));
+    if(!j.ok) return false; if(j.unchanged) return true;
+    stockRev = j.rev; VT.lastStock = j.stock || {};
+    if(VT.applyStock(VT.lastStock)) redrawStock();
+    return true;
+  };
+  VT.onProducts = () => {
+    if(VT._stT) return;
+    VT.pullStock(true);
+    VT._stT = setInterval(() => { if(!document.hidden) VT.pullStock(); }, 20000);
+    document.addEventListener('visibilitychange', () => { if(!document.hidden) VT.pullStock(); });
+  };
+  // admin: stock server par bhejo (all=true: poora, warna sirf badla hua)
+  VT.pushStock = async all => {
+    if(!all && stockRev == null){ if(!(await VT.pullStock(true))) return { ok: false, error: 'Server se stock nahi mila, isliye bhejna roka gaya.' }; }
+    const items = [];
+    VT.slots().forEach(({ s, key }) => { if(tracked(s) && (all || !(key in VT.lastStock) || VT.lastStock[key] !== Number(s.qty))) items.push({ key, qty: Math.floor(Number(s.qty)) }); });
+    if(!items.length) return { ok: true, count: 0 };
+    let done = 0;
+    for(let i = 0; i < items.length; i += 500){
+      const r = await VT.admin('/api/admin/stock', { items: items.slice(i, i + 500) });
+      if(!r.ok) return r; done += r.count || 0;
+    }
+    await VT.pullStock(true);
+    return { ok: true, count: done };
+  };
+  let pushT = null;
+  VT.pushStockSoon = () => { clearTimeout(pushT); pushT = setTimeout(async () => { const r = await VT.pushStock(false); if(r && !r.ok && !r.cancelled) alert('Stock server par save nahi hua: ' + (r.error || '') + '\nOrders > Stock server par bhejo dabake dobara try karein.'); }, 900); };
+
+  /* ---------- admin key (masked box) ---------- */
+  VT.getKey = () => { try{ return sessionStorage.getItem(KEY_NAME) || memKey; }catch(e){ return memKey; } };
+  VT.setKey = k => { memKey = k || ''; try{ k ? sessionStorage.setItem(KEY_NAME, k) : sessionStorage.removeItem(KEY_NAME); }catch(e){} };
+  VT.askKey = () => new Promise(res => {
+    const ov = document.createElement('div');
+    ov.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:rgba(40,30,20,.7);display:flex;align-items:center;justify-content:center;padding:16px';
+    ov.innerHTML = '<div style="background:#fffdf9;border-radius:14px;padding:18px;max-width:380px;width:100%;font-family:Poppins,system-ui,sans-serif;color:#3b3025"><b>🔐 Admin Key</b>'
+      + '<p style="font-size:.8rem;color:#7a7062;margin:6px 0 10px">Cloudflare Worker ki wahi key daalein jo Save &amp; Publish me daalte hain. Ye sirf is tab me yaad rehti hai; tab band ya Logout karte hi hat jaati hai.</p>'
+      + '<input type="password" id="vtKeyIn" autocomplete="off" style="width:100%;box-sizing:border-box;padding:11px;border:1px solid #cfc7b8;border-radius:8px;font-size:.9rem">'
+      + '<div style="display:flex;gap:8px;margin-top:12px"><button id="vtKeyOk" style="flex:1;padding:10px;border:0;border-radius:8px;background:#bd9450;color:#fff;font-weight:600;cursor:pointer">OK</button><button id="vtKeyNo" style="padding:10px 14px;border:1px solid #d9d0bf;border-radius:8px;background:#fff;cursor:pointer">Cancel</button></div></div>';
+    document.body.appendChild(ov);
+    const inp = ov.querySelector('#vtKeyIn'); inp.focus();
+    const done = ok => { const v = inp.value.trim(); ov.remove(); if(ok && v){ VT.setKey(v); res(true); } else res(false); };
+    ov.querySelector('#vtKeyOk').onclick = () => done(true); ov.querySelector('#vtKeyNo').onclick = () => done(false);
+    inp.addEventListener('keydown', e => { if(e.key === 'Enter') done(true); });
+  });
+  VT.admin = async (path, body, noPrompt) => {
+    let key = VT.getKey();
+    if(!key){ if(noPrompt) return { ok: false, noKey: true, cancelled: true, error: 'Admin key nahi di.' }; if(!(await VT.askKey())) return { ok: false, cancelled: true, error: 'Admin key nahi di.' }; key = VT.getKey(); }
+    const opt = body === undefined ? { headers: { 'X-Vimi-Admin-Key': key } } : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Vimi-Admin-Key': key }, body: JSON.stringify(body) };
+    const j = await api(path, opt);
+    if(j.status === 401) VT.setKey('');
+    return j;
+  };
+
+  /* ---------- admin: orders sync ---------- */
+  const S = VT.orders = { rev: null, list: [], last: 0, err: '', busy: false, auto: ls.get('vt_auto_sync') !== '0', seen: null };
+  try{ const c = JSON.parse(ls.get(CACHE_KEY) || 'null'); if(c && Array.isArray(c.list)){ S.list = c.list; S.seen = new Set(c.list.map(o => o.id)); } }catch(e){}
+  VT.setAuto = on => { S.auto = !!on; ls.set('vt_auto_sync', on ? '1' : '0'); };
+  VT.rows = () => {
+    const out = [];
+    S.list.forEach(o => o.items.forEach((i, n) => out.push({ _oid: o.id, _item: n, customer: o.name || o.mobile || '', cname: o.name, mobile: o.mobile, date: o.date, product: i.product, colour: i.colour, size: i.size, qty: String(i.qty), amount: String(i.amount), status: o.status, note: o.note, _ci: i.ci, _src: o.source, _ded: o.stockDeducted })));
+    return out;
+  };
+  VT.pending = () => S.list.filter(o => o.status === 'Pending').length;
+  VT.paintBadge = () => { const b = document.getElementById('vtOrders'); if(b){ const n = VT.pending(); b.textContent = '📋 Orders' + (n ? ' (' + n + ' naye)' : ''); } };
+  VT.flash = txt => {
+    let t = document.getElementById('vtFlash');
+    if(!t){ t = document.createElement('div'); t.id = 'vtFlash'; t.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2147483001;background:#128a4b;color:#fff;padding:10px 16px;border-radius:10px;font:600 .85rem Poppins,system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.3);max-width:90vw'; document.body.appendChild(t); }
+    t.textContent = txt; t.style.display = ''; clearTimeout(t._h); t._h = setTimeout(() => { t.style.display = 'none'; }, 6000);
+  };
+  VT.pullOrders = async (force, noPrompt) => {
+    if(S.busy) return false; S.busy = true;
+    try{
+      const j = await VT.admin('/api/admin/orders' + ((!force && S.rev != null) ? '?rev=' + S.rev : ''), undefined, noPrompt);
+      if(!j.ok){
+        S.err = j.status === 401 ? 'Admin key galat hai, dobara Manual Sync dabake sahi key daalein' : (j.noKey || j.cancelled) ? 'Admin key nahi di (purane saved orders dikh rahe hain)' : (j.error || 'Sync nahi ho paya');
+        if(VT.onOrders) VT.onOrders(); return false;
+      }
+      S.err = ''; S.last = Date.now();
+      if(!j.unchanged){
+        S.rev = j.rev; S.list = j.orders || [];
+        if(S.seen){ const fresh = S.list.filter(o => !S.seen.has(o.id) && o.status === 'Pending'); if(fresh.length) VT.flash('🔔 Naya order: ' + VT.fmtMobile(fresh[0].mobile || fresh[0].name || '') + (fresh.length > 1 ? ' (+' + (fresh.length - 1) + ' aur)' : '')); }
+        S.seen = new Set(S.list.map(o => o.id));
+        try{ ls.set(CACHE_KEY, JSON.stringify({ list: S.list })); }catch(e){}
+      }
+      if(j.stockRev != null && j.stockRev !== VT._stockRevSeen){ VT._stockRevSeen = j.stockRev; VT.pullStock(true); }
+      VT.paintBadge(); if(VT.onOrders) VT.onOrders(); return true;
+    } finally { S.busy = false; }
+  };
+  VT.startOrderPolling = () => {
+    if(VT._op) return;
+    VT._op = setInterval(() => {
+      const r = document.getElementById('vtAdmin'); if(!r || r.hidden || document.hidden) return;
+      if(!S.auto || !VT.getKey()) return; VT.pullOrders(false, true);
+    }, 10000);
+  };
+
+  /* ---------- admin: purane (sirf is phone ke) orders server par ---------- */
+  VT.legacyRows = () => { if(ls.get(LEG_DONE) === '1') return []; try{ const a = JSON.parse(ls.get(LEG_KEY) || '[]'); return Array.isArray(a) ? a : []; }catch(e){ return []; } };
+  VT.legacyCount = () => { const m = {}; VT.legacyRows().forEach(o => { m[(o.customer || '') + '|||' + (o.date || '')] = 1; }); return Object.keys(m).length; };
+  VT.importLegacy = async () => {
+    const rows = VT.legacyRows(); if(!rows.length) return { ok: true, count: 0 };
+    const all = [].concat(typeof CURRENT_PRODUCTS !== 'undefined' ? CURRENT_PRODUCTS : [], typeof CURRENT_DECOR !== 'undefined' ? CURRENT_DECOR : []);
+    const groups = {}, order = [];
+    rows.forEach(o => { const k = (o.customer || '') + '|||' + (o.date || ''); if(!groups[k]){ groups[k] = []; order.push(k); } groups[k].push(o); });
+    const list = order.map(k => {
+      const g = groups[k], f = g[0], sts = g.map(x => x.status || 'Pending');
+      const status = sts.every(s => s === 'Cancelled') ? 'Cancelled' : sts.every(s => s === 'Delivered') ? 'Delivered' : (sts.find(s => s !== 'Delivered' && s !== 'Cancelled') || 'Pending');
+      return {
+        name: (f.customer && f.customer !== 'Customer') ? String(f.customer).slice(0, 60) : '', mobile: VT.cleanMobile(f.mobile), date: f.date, note: f.note || '', status,
+        stockDeducted: g.some(x => x._stockDeducted),
+        items: g.map(x => {
+          const p = all.find(z => z.naam === x.product); const cols = (p && typeof getColors === 'function') ? getColors(p) : [];
+          const ci = Math.max(0, cols.findIndex(c => c.name === x.colour));
+          return { product: x.product || '—', colour: x.colour || '', ci, size: x.size || '', qty: Math.max(1, parseInt(x.qty) || 1), amount: Math.max(0, parseInt(x.amount) || 0), key: p ? VT.stockKey(p, ci, x.size || '') : '' };
+        })
+      };
+    });
+    let n = 0;
+    for(let i = 0; i < list.length; i += 10){
+      const r = await VT.admin('/api/admin/import', { orders: list.slice(i, i + 10) });
+      if(!r.ok) return Object.assign(r, { count: n }); n += r.count || 0;
+    }
+    ls.set(LEG_DONE, '1');
+    return { ok: true, count: n };
+  };
+  return VT;
+})();
+if(window.__vtProductsReady) window.VT.onProducts();
+</script>
+
 <script>
 
 /* =====================================================================
@@ -2416,13 +2651,13 @@ async function getEffectiveDecorSlides(){
   async function persist(list){
     try{ await idbSet('products', list); }
     catch(e){ alert('Save nahi ho paya. Browser storage band ya full ho sakta hai.'); return false; }
-    CURRENT_PRODUCTS = list; renderCatalog(); return true;
+    CURRENT_PRODUCTS = list; renderCatalog(); try{ VT.pushStockSoon(); }catch(e){} return true;
   }
   let ADM_TAB = 'fashion';
   async function persistDecor(list){
     try{ await idbSet('decor', list); }
     catch(e){ alert('Save nahi ho paya. Browser storage band ya full ho sakta hai.'); return false; }
-    CURRENT_DECOR = list; renderCatalog(); return true;
+    CURRENT_DECOR = list; renderCatalog(); try{ VT.pushStockSoon(); }catch(e){} return true;
   }
 
   function showPanel(){
@@ -2454,7 +2689,7 @@ async function getEffectiveDecorSlides(){
       <div class="vt-note">Badlav pehle is browser mein save hote hain. Sabhi customers ke liye live karne ke liye <b>Save &amp; Publish</b> dabayein: photos ImageKit par jayengi aur products.json GitHub par automatic update hoga. <b>Download Everything</b> backup ZIP ke liye rahega.</div>
       <div id="vtList"></div></div>`;
     $('vtClose').onclick = close;
-    $('vtLogout').onclick = () => { unlocked = false; close(); };
+    $('vtLogout').onclick = () => { unlocked = false; try{ VT.setKey(''); }catch(e){} close(); };
     $('tabF').onclick = () => { ADM_TAB = 'fashion'; showPanel(); };
     $('tabD').onclick = () => { ADM_TAB = 'decor'; showPanel(); };
     $('vtAdd').textContent = ADM_TAB === 'decor' ? '+ Naya Decor Product' : '+ Naya Fashion Product';
@@ -2494,7 +2729,7 @@ async function getEffectiveDecorSlides(){
     $('vtImp').onclick = importJson;
     $('vtXlsImp').onclick = showXlsImport;
     $('vtXlsExp').onclick = doXlsExport;
-    $('vtOrders').onclick = showOrders;
+    $('vtOrders').onclick = showOrders; try{ VT.startOrderPolling(); VT.paintBadge(); }catch(e){}
     $('vtReset').onclick = async () => {
       if(!confirm('Is phone mein save kiye hue sab badlav hat jayenge. Pakka?')) return;
       await idbDel('products'); await idbDel('slides'); await idbDel('offer'); await idbDel('decor'); await idbDel('decorSlides'); await idbDel('hl');
@@ -3630,8 +3865,7 @@ async function getEffectiveDecorSlides(){
      ORDERS — received orders track + PDF download
   ===================================================================== */
   const ORDERS_KEY = 'vt_orders';
-  function getOrders(){ try{ return JSON.parse(localStorage.getItem(ORDERS_KEY)||'[]'); }catch(e){ return []; } }
-  function saveOrders(arr){ try{ localStorage.setItem(ORDERS_KEY, JSON.stringify(arr)); }catch(e){} }
+  function getOrders(){ return VT.rows(); }   // ab orders Cloudflare D1 se aate hain (VT.rows)
 
   // WhatsApp par order aane par admin se manually add kar sakte hain
   // ---- Website Settings ----
@@ -3761,50 +3995,102 @@ async function getEffectiveDecorSlides(){
   let ORD_FILTER = 'all';
   let ORD_SEARCH = '';
   let ORD_DATE = '';
+  let ORD_REFRESH = null;
+  const ORD_OPEN = new Set();
+  const ORD_ACCEPTED = ['Confirmed','Packed','Dispatched','Delivered'];
+  function ordMsg(t, ok){ const e = $('ordMsg'); if(!e) return; e.textContent = t || ''; e.style.color = ok ? '#128a4b' : '#b3423a'; }
+  function ordInfo(){
+    const el = $('ordSyncInfo'); if(!el) return; const s = VT.orders;
+    el.textContent = (s.err ? '⚠️ ' + s.err + ' • ' : '') + 'Last sync: ' + (s.last ? new Date(s.last).toLocaleTimeString('en-IN') : '—') + (s.auto ? ' • Auto Sync chalu (har 10 sec)' : ' • Auto Sync band');
+    el.style.color = s.err ? '#b3423a' : '#7a7062';
+  }
   function showOrders(){
-    const raw=getOrders();
-    const orders=raw.map((o,i)=>({...o,_origIdx:i})).sort((a,b)=>(a.date||'')<(b.date||'')?1:(a.date||'')>(b.date||'')?-1:0);
-    const allCount=new Set(orders.map(o=>(o.customer||'')+'|||'+(o.date||''))).size;
-    root.innerHTML = `<div class="vt-box"><div class="vt-head"><h2>📋 Orders (${allCount} orders, ${orders.length} items)</h2><button class="vt-btn" id="ordBack">← Wapas</button></div>
+    VT.onOrders = null; ORD_REFRESH = null;
+    const legacy = VT.legacyCount();
+    root.innerHTML = `<div class="vt-box"><div class="vt-head"><h2 id="ordTitle">📋 Orders</h2><button class="vt-btn" id="ordBack">← Wapas</button></div>
+      <div style="background:#faf5ea;border:1px solid #e8dfd0;border-radius:10px;padding:10px;margin-bottom:10px">
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="vt-btn vt-primary" id="ordSyncNow">🔄 Manual Sync</button>
+        <label style="display:flex;align-items:center;gap:6px;font-size:.82rem;cursor:pointer"><input type="checkbox" id="ordAuto" style="width:auto"> Auto Sync</label></div>
+        <div id="ordSyncInfo" style="font-size:.72rem;margin-top:6px"></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button class="vt-btn" id="stkPush">⬆ Stock server par bhejo</button><button class="vt-btn" id="stkPull">⬇ Server se stock lao</button></div>
+      </div>
+      ${legacy ? `<div style="background:#fff3cd;border:1px solid #f0dca0;border-radius:10px;padding:10px;margin-bottom:10px;font-size:.8rem"><b>${legacy}</b> purane order sirf is phone me save hain. <button class="vt-btn vt-primary" id="ordImport" style="margin-top:6px">📥 Inhe server par bhejo</button></div>` : ''}
       <div class="vt-actions"><button class="vt-btn vt-primary" id="ordAdd">+ Naya Order</button><button class="vt-btn" id="ordPdf">🖨 Sab PDF</button><button class="vt-btn" id="ordCsv">📤 CSV Export</button></div>
-      <div style="display:flex;gap:7px;flex-wrap:wrap;margin:10px 0"><button class="vt-btn" id="ordAll">All Orders</button><button class="vt-btn" id="ordConfirmed">✅ Confirmed</button><button class="vt-btn" id="ordRejected">❌ Rejected</button></div>
+      <div style="display:flex;gap:7px;flex-wrap:wrap;margin:10px 0"><button class="vt-btn" id="ordAll">All Orders</button><button class="vt-btn" id="ordPending">⏳ Pending</button><button class="vt-btn" id="ordConfirmed">✅ Confirmed</button><button class="vt-btn" id="ordRejected">❌ Rejected</button></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"><input id="ordSearch" type="search" placeholder="🔎 Customer / mobile / product search" style="flex:1;min-width:170px;padding:10px;border:1px solid #d9d0bf;border-radius:8px"><input id="ordDate" type="date" style="padding:9px;border:1px solid #d9d0bf;border-radius:8px"></div>
       <div class="vt-msg" id="ordMsg"></div><div id="ordList"></div></div>`;
-    $('ordBack').onclick=showPanel; $('ordAdd').onclick=()=>showOrderForm(-1); $('ordCsv').onclick=()=>exportOrdersCsv(orders); $('ordPdf').onclick=()=>printOrdersPdf(orders);
-    const refresh=()=>{ ORD_SEARCH=$('ordSearch').value.trim().toLowerCase(); ORD_DATE=$('ordDate').value; const f=orders.filter(o=>{const st=o.status||'Pending';const ok=ORD_FILTER==='all'||(ORD_FILTER==='confirmed'&&st==='Confirmed')||(ORD_FILTER==='rejected'&&st==='Rejected');const hay=[o.customer,o.mobile,o.product,o.colour,o.size,o.note].join(' ').toLowerCase();return ok&&(!ORD_SEARCH||hay.includes(ORD_SEARCH))&&(!ORD_DATE||o.date===ORD_DATE);});renderOrderList(f); };
-    $('ordSearch').oninput=refresh; $('ordDate').onchange=refresh;
-    $('ordAll').onclick=()=>{ORD_FILTER='all';refresh();}; $('ordConfirmed').onclick=()=>{ORD_FILTER='confirmed';refresh();}; $('ordRejected').onclick=()=>{ORD_FILTER='rejected';refresh();};
-    refresh();
+    const stOf = o => o.status || 'Pending';
+    const rowsNow = () => getOrders();
+    const filtered = () => {
+      ORD_SEARCH = $('ordSearch').value.trim().toLowerCase(); ORD_DATE = $('ordDate').value;
+      return rowsNow().filter(o => {
+        const st = stOf(o);
+        const ok = ORD_FILTER === 'all' || (ORD_FILTER === 'pending' && st === 'Pending') || (ORD_FILTER === 'confirmed' && ORD_ACCEPTED.includes(st)) || (ORD_FILTER === 'rejected' && (st === 'Rejected' || st === 'Cancelled'));
+        const hay = [o.customer, o.cname, o.mobile, o._oid, o.product, o.colour, o.size, o.note].join(' ').toLowerCase();
+        return ok && (!ORD_SEARCH || hay.includes(ORD_SEARCH)) && (!ORD_DATE || o.date === ORD_DATE);
+      });
+    };
+    const paint = () => {
+      const all = rowsNow(); $('ordTitle').textContent = `📋 Orders (${new Set(all.map(o => o._oid)).size} orders, ${all.length} items)`;
+      [['ordAll','all'],['ordPending','pending'],['ordConfirmed','confirmed'],['ordRejected','rejected']].forEach(([id, f]) => { const b = $(id); if(b) b.classList.toggle('vt-primary', ORD_FILTER === f); });
+      const cb = $('ordAuto'); if(cb) cb.checked = VT.orders.auto;
+      renderOrderList(filtered()); ordInfo();
+    };
+    const refresh = () => { if(!$('ordList')) return; paint(); };
+    ORD_REFRESH = refresh; VT.onOrders = refresh;
+    $('ordBack').onclick = () => { VT.onOrders = null; ORD_REFRESH = null; showPanel(); };
+    $('ordAdd').onclick = () => showOrderForm(null);
+    $('ordCsv').onclick = () => exportOrdersCsv(filtered()); $('ordPdf').onclick = () => printOrdersPdf(filtered());
+    $('ordSearch').oninput = refresh; $('ordDate').onchange = refresh;
+    $('ordAll').onclick = () => { ORD_FILTER = 'all'; refresh(); }; $('ordPending').onclick = () => { ORD_FILTER = 'pending'; refresh(); };
+    $('ordConfirmed').onclick = () => { ORD_FILTER = 'confirmed'; refresh(); }; $('ordRejected').onclick = () => { ORD_FILTER = 'rejected'; refresh(); };
+    $('ordAuto').onchange = e => { VT.setAuto(e.target.checked); ordInfo(); if(e.target.checked) VT.pullOrders(false); };
+    $('ordSyncNow').onclick = async () => {
+      const b = $('ordSyncNow'); b.disabled = true; b.textContent = '⏳ Sync ho raha hai...';
+      const ok = await VT.pullOrders(true); await VT.pullStock(true);
+      if($('ordSyncNow')){ b.disabled = false; b.textContent = '🔄 Manual Sync'; ordMsg(ok ? '✅ Sync ho gaya.' : '', true); }
+    };
+    $('stkPush').onclick = async () => {
+      if(!confirm('Is phone ka poora stock server par chala jayega (server ka purana stock badal jayega). Pehli baar ke liye ya jab stock galat ho tab karein. Aage badhein?')) return;
+      ordMsg('Stock bheja ja raha hai...', true); const r = await VT.pushStock(true);
+      ordMsg(r.ok ? '✅ ' + (r.count || 0) + ' size ka stock server par save ho gaya.' : (r.error || 'Stock nahi gaya.'), !!r.ok);
+    };
+    $('stkPull').onclick = async () => {
+      ordMsg('Stock aa raha hai...', true); const ok = await VT.pullStock(true);
+      ordMsg(ok ? '✅ Server ka stock is phone me aa gaya.' : 'Stock nahi mila. Internet check karein.', ok);
+    };
+    if($('ordImport')) $('ordImport').onclick = async () => {
+      const b = $('ordImport'); b.disabled = true; b.textContent = '⏳ Bhej rahe hain...';
+      const r = await VT.importLegacy();
+      if(r.ok){ await VT.pullOrders(true); showOrders(); setTimeout(() => ordMsg('✅ ' + r.count + ' purane order server par chale gaye.', true), 50); }
+      else { b.disabled = false; b.textContent = '📥 Inhe server par bhejo'; ordMsg((r.error || 'Import nahi hua') + (r.count ? ' (' + r.count + ' ho chuke the; dobara dabane par baaki jayenge, duplicate ho sakte hain)' : ''), false); }
+    };
+    paint();
+    VT.pullOrders(true).then(() => { if($('ordList')) ordInfo(); });   // key nahi hai to masked box khulega
   }
 
-  // Confirm hone par stock deduction; Rejected/Pending par stock unchanged.
-  async function changeOrderGroupStatus(group,status){
-    const arr=getOrders();
-    if(status==='Confirmed'){
-      const toDeduct=group.filter(({o,origIdx})=>arr[origIdx]&&!arr[origIdx]._stockDeducted&&o.status!=='Confirmed');
-      for(const {o,origIdx} of toDeduct){
-        const ok=await updateStockForOrder(o,-1);
-        if(!ok){ alert('Stock update nahi ho saka: '+(o.product||'product')+' / '+(o.size||'size')+'. Order confirm status save kar rahe hain, stock manually check karein.'); }
-        if(arr[origIdx]) arr[origIdx]._stockDeducted=true;
-      }
-    }
-    group.forEach(({origIdx})=>{if(arr[origIdx])arr[origIdx].status=status;}); saveOrders(arr); showOrders();
+  // Status badalna: stock server par atomic tareeke se kat/wapas hota hai (Confirm => kam, Reject => koi change nahi, Cancel => wapas)
+  let ORD_BUSY = false;
+  async function changeOrderGroupStatus(group, status){
+    if(ORD_BUSY) return; ORD_BUSY = true;
+    try{
+      ordMsg('Ruko...', true);
+      const r = await VT.admin('/api/admin/status', { id: group[0].o._oid, status });
+      if(!r.ok){ ordMsg(r.error || 'Status nahi badla.', false); return; }
+      if(r.warnings && r.warnings.length) alert('Dhyan dein: in items ka stock kam tha, isliye stock 0 kar diya gaya:\n' + r.warnings.map(w => '• ' + w.product + (w.size ? ' (' + w.size + ')' : '') + ' — chahiye ' + w.need + ', tha ' + w.have).join('\n'));
+      await VT.pullOrders(true); await VT.pullStock(true); ordMsg('✅ ' + status, true); if(ORD_REFRESH) ORD_REFRESH();
+    } finally { ORD_BUSY = false; }
   }
-  async function updateStockForOrder(o,dir){
-    const all=[...CURRENT_PRODUCTS,...CURRENT_DECOR]; const p=all.find(x=>x.naam===o.product); if(!p)return false;
-    const ci=Math.max(0,getColors(p).findIndex(c=>c.name===o.colour));
-    let sizes=(p.variantSizes&&p.variantSizes[ci]&&p.variantSizes[ci].length)?p.variantSizes[ci]:p.sizes;
-    if(!Array.isArray(sizes))return false;
-    const sz=sizes.find(x=>(x.label||'').toLowerCase()===(o.size||'').toLowerCase()); if(!sz)return false;
-    const qty=Math.max(0,parseInt(o.qty)||1); const current=parseInt(sz.qty)||0; sz.qty=Math.max(0,current+(dir*qty));
-    if(sizes===p.sizes){p.sizes=sizes;}else{p.variantSizes=p.variantSizes||[];p.variantSizes[ci]=sizes;}
-    if(CURRENT_DECOR.includes(p)) return await persistDecor(CURRENT_DECOR.slice());
-    return await persist(CURRENT_PRODUCTS.slice());
-  }
-  function editOrderCustomer(group){
-    const first=group[0].o;const name=prompt('Customer ka naam:',first.customer||'');if(name===null)return;
-    const mobile=prompt('Mobile / WhatsApp number:',first.mobile||'');if(mobile===null)return;
-    const arr=getOrders();group.forEach(({origIdx})=>{if(arr[origIdx]){arr[origIdx].customer=name.trim();arr[origIdx].mobile=mobile.trim();}});saveOrders(arr);showOrders();
+  function ordWhole(oid){ const o = VT.orders.list.find(x => x.id === oid); return o ? { id: o.id, name: o.name, mobile: o.mobile, note: o.note, date: o.date, status: o.status, items: o.items.map(i => Object.assign({}, i)) } : null; }
+  async function editOrderCustomer(group){
+    const first = group[0].o; const cur = ordWhole(first._oid); if(!cur) return;
+    const name = prompt('Customer ka naam (optional):', cur.name || ''); if(name === null) return;
+    const mobile = prompt('Mobile / WhatsApp number:', cur.mobile || ''); if(mobile === null) return;
+    if(mobile.trim() && !VT.cleanMobile(mobile)){ ordMsg('Mobile number sahi nahi hai (10 digit).', false); return; }
+    cur.name = name.trim(); cur.mobile = VT.cleanMobile(mobile);
+    const r = await VT.admin('/api/admin/save', cur);
+    if(!r.ok){ ordMsg(r.error || 'Save nahi hua.', false); return; }
+    await VT.pullOrders(true); if(ORD_REFRESH) ORD_REFRESH();
   }
   // Helper: order rows ko compressed URL format mein encode karo (chhota link)
   async function encodeOrdersLink(rows){
@@ -3833,201 +4119,184 @@ async function getEffectiveDecorSlides(){
   function renderOrderList(orders){
     const box = $('ordList'); if(!box) return;
     box.textContent = '';
-    if(!orders.length){ box.innerHTML='<div style="text-align:center;color:#9a9080;padding:24px">Abhi koi order nahi hai.<br><br>WhatsApp pe customer ka order aaye to:<br><b style="color:#3b3025">+ Naya Order</b> dabao → details bharo → Save</div>'; return; }
+    if(!orders.length){ box.innerHTML = '<div style="text-align:center;color:#9a9080;padding:24px">Abhi koi order nahi hai.<br><br>Customer website se order bhejega to yahan apne aap aa jayega.<br>Ya <b style="color:#3b3025">+ Naya Order</b> dabake khud add karein.</div>'; return; }
+    const groupMap = {}, groupKeys = [];
+    orders.forEach(o => { const key = o._oid; if(!groupMap[key]){ groupMap[key] = []; groupKeys.push(key); } groupMap[key].push({ o, origIdx: o }); });
 
-    // Customer + date se group karo (ek customer ka ek din ka order = ek group)
-    const groupMap = {};
-    const groupKeys = [];
-    orders.forEach((o, listIdx) => {
-      const origIdx = (o._origIdx!==undefined)?o._origIdx:listIdx;
-      const key = (o.customer||'') + '|||' + (o.date||'');
-      if(!groupMap[key]){ groupMap[key]=[]; groupKeys.push(key); }
-      groupMap[key].push({o, origIdx});
-    });
-
-    groupKeys.forEach((key, gIdx) => {
-      const group = groupMap[key];
-      const firstO = group[0].o;
-      // Group ki overall status: agar koi pending/confirmed hai to woh; sab delivered to delivered
-      const statuses = group.map(g=>g.o.status||'Pending');
-      const grpStatus = statuses.includes('Cancelled')&&statuses.every(s=>s==='Cancelled')?'Cancelled'
-        : statuses.includes('Delivered')&&statuses.every(s=>s==='Delivered')?'Delivered'
-        : statuses.find(s=>s!=='Delivered'&&s!=='Cancelled')||'Pending';
-
+    groupKeys.forEach(key => {
+      const group = groupMap[key], firstO = group[0].o, grpStatus = firstO.status || 'Pending';
       const card = document.createElement('div');
-      card.style.cssText='border:2px solid '+(grpStatus==='Delivered'?'#b2e0c2':grpStatus==='Cancelled'?'#f0c8c5':'#d9d0bf')+';border-radius:12px;margin-bottom:10px;overflow:hidden;background:'+(grpStatus==='Cancelled'?'#fff8f8':grpStatus==='Delivered'?'#f4fbf6':'#fff');
-
-      // Collapsed header — click karo to toggle
-      let expanded = false; // Default band rahega
-      const hdr = document.createElement('div');
-      hdr.style.cssText='display:flex;justify-content:space-between;align-items:center;padding:10px 12px;cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none';
-      const statusColor=(grpStatus==='Delivered'||grpStatus==='Confirmed')?'#128a4b':(grpStatus==='Cancelled'||grpStatus==='Rejected')?'#b3423a':'#bd9450';
-      const statusEmoji=grpStatus==='Delivered'?'✅':(grpStatus==='Cancelled'||grpStatus==='Rejected')?'❌':grpStatus==='Dispatched'?'🚚':grpStatus==='Packed'?'📦':grpStatus==='Confirmed'?'👍':'⏳';
-      const grpTotal0=group.reduce((a,{o})=>a+(parseInt(o.amount)||0),0);
-      hdr.innerHTML=`<div style="min-width:0"><b style="font-size:.9rem;color:#3b3025">👤 ${firstO.customer||'Customer'}</b><span style="font-size:.7rem;color:#9a9080;margin-left:6px">${firstO.date||''}</span><br><span style="font-size:.74rem;color:#7a7062">${firstO.mobile||'Mobile add karein'} • ${group.length} item${group.length>1?'s':''} • ₹${grpTotal0.toLocaleString('en-IN')}</span></div><div style="display:flex;align-items:center;gap:8px"><button class="ord-cust-edit" style="padding:4px 7px;border:1px solid #d9d0bf;border-radius:6px;background:#fff;font-size:.7rem">✏️</button><span style="font-size:.76rem;font-weight:700;color:${statusColor}">${statusEmoji} ${grpStatus}</span><span class="ord-arr" style="font-size:.8rem;color:#9a9080;transition:transform .2s">▼</span></div>`;
+      const done = grpStatus === 'Delivered', bad = grpStatus === 'Cancelled' || grpStatus === 'Rejected';
+      card.style.cssText = 'border:2px solid ' + (done ? '#b2e0c2' : bad ? '#f0c8c5' : '#d9d0bf') + ';border-radius:12px;margin-bottom:10px;overflow:hidden;background:' + (bad ? '#fff8f8' : done ? '#f4fbf6' : '#fff');
+      const statusColor = (done || grpStatus === 'Confirmed') ? '#128a4b' : bad ? '#b3423a' : '#bd9450';
+      const statusEmoji = done ? '✅' : bad ? '❌' : grpStatus === 'Dispatched' ? '🚚' : grpStatus === 'Packed' ? '📦' : grpStatus === 'Confirmed' ? '👍' : '⏳';
+      const grpTotal0 = group.reduce((a, { o }) => a + (parseInt(o.amount) || 0), 0);
+      const title = firstO.mobile ? '📱 ' + VT.fmtMobile(firstO.mobile) : '👤 ' + (firstO.cname || 'Customer');
+      const sub = [firstO.mobile && firstO.cname ? '👤 ' + firstO.cname : '', group.length + ' item' + (group.length > 1 ? 's' : ''), '₹' + grpTotal0.toLocaleString('en-IN')].filter(Boolean).join(' • ');
+      const hdr = document.createElement('div'); hdr.className = 'ord-hdr';
+      hdr.style.cssText = 'display:flex;justify-content:space-between;align-items:center;padding:10px 12px;cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none';
+      hdr.innerHTML = `<div style="min-width:0"><b style="font-size:.9rem;color:#3b3025">${vtEsc(title)}</b><span style="font-size:.7rem;color:#9a9080;margin-left:6px">${vtEsc(firstO.date || '')}</span><br><span style="font-size:.74rem;color:#7a7062">${vtEsc(sub)}</span><br><span style="font-size:.64rem;color:#b0a690">${firstO._src === 'website' ? '🌐 Website' : firstO._src === 'import' ? '📥 Purana' : '✍️ Manual'} • ID ${vtEsc(firstO._oid)}</span></div><div style="display:flex;align-items:center;gap:8px"><button class="ord-cust-edit" style="padding:4px 7px;border:1px solid #d9d0bf;border-radius:6px;background:#fff;font-size:.7rem">✏️</button><span style="font-size:.76rem;font-weight:700;color:${statusColor}">${statusEmoji} ${vtEsc(grpStatus)}</span><span class="ord-arr" style="font-size:.7rem;color:#9a9080;transition:transform .2s">▼</span></div>`;
       card.appendChild(hdr);
-      hdr.querySelector('.ord-cust-edit').onclick=(ev)=>{ev.stopPropagation();editOrderCustomer(group);};
+      hdr.querySelector('.ord-cust-edit').onclick = ev => { ev.stopPropagation(); editOrderCustomer(group); };
 
-      // Expandable body
       const body = document.createElement('div');
-      body.style.cssText='display:none;padding:0 10px 8px;border-top:1px solid #e8dfd0';
+      const open0 = ORD_OPEN.has(key);
+      body.style.cssText = 'display:' + (open0 ? '' : 'none') + ';padding:0 10px 8px;border-top:1px solid #e8dfd0';
+      { const a = hdr.querySelector('.ord-arr'); if(a && open0) a.style.transform = 'rotate(180deg)'; }
       hdr.onclick = () => {
-        expanded = !expanded;
-        body.style.display = expanded ? '' : 'none';
-        const arr = hdr.querySelector('.ord-arr'); if(arr) arr.style.transform = expanded ? 'rotate(180deg)' : '';
+        const exp = body.style.display === 'none'; body.style.display = exp ? '' : 'none';
+        if(exp) ORD_OPEN.add(key); else ORD_OPEN.delete(key);
+        const a = hdr.querySelector('.ord-arr'); if(a) a.style.transform = exp ? 'rotate(180deg)' : '';
       };
       card.appendChild(body);
 
-      // Har product row (body ke andar)
-      group.forEach(({o, origIdx}) => {
+      group.forEach(({ o }) => {
         const pRow = document.createElement('div');
-        pRow.style.cssText='display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px dashed #ede5d8';
-
-        const prod=[...CURRENT_PRODUCTS,...CURRENT_DECOR].find(p=>p.naam===o.product);
-        const cols=prod?getColors(prod):[];
-        const col=cols.find(c=>c.name===o.colour)||cols[0];
-        const img=document.createElement('img');
-        img.style.cssText='width:46px;height:60px;object-fit:cover;border-radius:6px;background:#f1ebdd;flex:none';
-        if(col&&col.photo){ img.src=col.photo; img.onclick=()=>{ document.getElementById('vt-photo-ov-img').src=col.photo; document.getElementById('vt-photo-ov').classList.add('on'); }; img.style.cursor='zoom-in'; }
-        else img.style.background='#e8e0d0';
-
-        const pInfo=document.createElement('div'); pInfo.style.cssText='flex:1;min-width:0;font-size:.8rem;line-height:1.5';
-        pInfo.innerHTML=`<div style="color:#3b3025;font-weight:600">${o.product||'—'}</div>
-          <div style="color:#7a7062;font-size:.75rem">${[o.colour?'🎨 '+o.colour:'',o.size?'📏 '+o.size:'',o.qty?'Qty: '+o.qty:'',o.amount?'💰 ₹'+o.amount:''].filter(Boolean).join('  ')}</div>
-          ${o.note?`<div style="color:#9a7a50;font-size:.72rem;font-style:italic">${o.note}</div>`:''}`;
-
-        // Per-row edit button
-        const rEdit=document.createElement('button'); rEdit.style.cssText='padding:4px 7px;border-radius:6px;border:1px solid #d9d0bf;background:#fff;color:#3b3025;font-size:.72rem;cursor:pointer;flex:none';
-        rEdit.textContent='✏️'; rEdit.title='Edit karo'; rEdit.onclick=()=>showOrderForm(origIdx);
-
-        pRow.append(img, pInfo, rEdit);
-        body.appendChild(pRow);
+        pRow.style.cssText = 'display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px dashed #ede5d8';
+        const prod = [...CURRENT_PRODUCTS, ...CURRENT_DECOR].find(p => p.naam === o.product);
+        const cols = prod ? getColors(prod) : [];
+        const col = cols[o._ci] && cols[o._ci].name === o.colour ? cols[o._ci] : (cols.find(c => c.name === o.colour) || cols[0]);
+        const img = document.createElement('img');
+        img.style.cssText = 'width:46px;height:60px;object-fit:cover;border-radius:6px;background:#f1ebdd;flex:none';
+        if(col && col.photo){ img.src = col.photo; img.onclick = () => { document.getElementById('vt-photo-ov-img').src = col.photo; document.getElementById('vt-photo-ov').classList.add('on'); }; img.style.cursor = 'zoom-in'; }
+        else img.style.background = '#e8e0d0';
+        const pInfo = document.createElement('div'); pInfo.style.cssText = 'flex:1;min-width:0;font-size:.8rem;line-height:1.5';
+        pInfo.innerHTML = `<div style="color:#3b3025;font-weight:600">${vtEsc(o.product || '—')}</div>
+          <div style="color:#7a7062;font-size:.75rem">${vtEsc([o.colour ? '🎨 ' + o.colour : '', o.size ? '📏 ' + o.size : '', o.qty ? 'Qty: ' + o.qty : '', o.amount ? '💰 ₹' + o.amount : ''].filter(Boolean).join('  '))}</div>
+          ${o.note ? `<div style="color:#9a7a50;font-size:.72rem;font-style:italic">${vtEsc(o.note)}</div>` : ''}`;
+        const rEdit = document.createElement('button'); rEdit.style.cssText = 'padding:4px 7px;border-radius:6px;border:1px solid #d9d0bf;background:#fff;color:#3b3025;font-size:.72rem;cursor:pointer;flex:none';
+        rEdit.textContent = '✏️'; rEdit.title = 'Edit karo'; rEdit.onclick = () => showOrderForm(o);
+        pRow.append(img, pInfo, rEdit); body.appendChild(pRow);
       });
 
-      // Total for group
-      const grpTotal=group.reduce((a,{o})=>a+(parseInt(o.amount)||0),0);
-      const grpQty=group.reduce((a,{o})=>a+(parseInt(o.qty)||0),0);
-      const totRow=document.createElement('div');
-      totRow.style.cssText='text-align:right;font-size:.78rem;font-weight:700;color:#3b3025;padding-top:6px;padding-bottom:4px';
-      totRow.textContent=`${group.length} item${group.length>1?'s':''}  |  ${grpQty} pcs  |  ₹${grpTotal.toLocaleString('en-IN')}`;
+      const grpQty = group.reduce((a, { o }) => a + (parseInt(o.qty) || 0), 0);
+      const totRow = document.createElement('div');
+      totRow.style.cssText = 'text-align:right;font-size:.78rem;font-weight:700;color:#3b3025;padding-top:6px;padding-bottom:4px';
+      totRow.textContent = `${group.length} item${group.length > 1 ? 's' : ''}  |  ${grpQty} pcs  |  ₹${grpTotal0.toLocaleString('en-IN')}`;
       body.appendChild(totRow);
 
-      // Action buttons row
-      const bRow = document.createElement('div'); bRow.style.cssText='display:flex;gap:6px;margin-top:8px;flex-wrap:wrap';
-
-      // Confirm / Reject buttons (stock only on confirmation)
-      if(grpStatus!=='Confirmed'&&grpStatus!=='Rejected'&&grpStatus!=='Delivered'&&grpStatus!=='Cancelled'){
-        const okBtn=document.createElement('button');okBtn.style.cssText='flex:1;min-width:90px;padding:9px 5px;border-radius:8px;border:2px solid #128a4b;background:#f4fbf6;color:#128a4b;font-size:.8rem;font-weight:700;cursor:pointer';okBtn.textContent='✅ Confirm Order';
-        okBtn.onclick=()=>changeOrderGroupStatus(group,'Confirmed');bRow.appendChild(okBtn);
-        const noBtn=document.createElement('button');noBtn.style.cssText='flex:1;min-width:90px;padding:9px 5px;border-radius:8px;border:2px solid #b3423a;background:#fff8f8;color:#b3423a;font-size:.8rem;font-weight:700;cursor:pointer';noBtn.textContent='❌ Reject Order';
-        noBtn.onclick=()=>changeOrderGroupStatus(group,'Rejected');bRow.appendChild(noBtn);
+      const bRow = document.createElement('div'); bRow.style.cssText = 'display:flex;gap:6px;margin-top:8px;flex-wrap:wrap';
+      const mk = (txt, css, fn) => { const b = document.createElement('button'); b.style.cssText = css; b.textContent = txt; b.onclick = fn; bRow.appendChild(b); return b; };
+      const BIG_OK = 'flex:1;min-width:90px;padding:9px 5px;border-radius:8px;border:2px solid #128a4b;background:#f4fbf6;color:#128a4b;font-size:.8rem;font-weight:700;cursor:pointer';
+      const BIG_NO = 'flex:1;min-width:90px;padding:9px 5px;border-radius:8px;border:2px solid #b3423a;background:#fff8f8;color:#b3423a;font-size:.8rem;font-weight:700;cursor:pointer';
+      if(grpStatus === 'Pending'){
+        mk('✅ Confirm Order', BIG_OK, () => changeOrderGroupStatus(group, 'Confirmed'));
+        mk('❌ Reject Order', BIG_NO, () => changeOrderGroupStatus(group, 'Rejected'));
       }
-      if(grpStatus==='Confirmed'){
-        const delBtn=document.createElement('button');delBtn.style.cssText='flex:1;min-width:90px;padding:8px 5px;border-radius:8px;border:2px solid #128a4b;background:#f4fbf6;color:#128a4b;font-size:.8rem;font-weight:600;cursor:pointer';delBtn.textContent='✅ Deliver';
-        delBtn.onclick=()=>changeOrderGroupStatus(group,'Delivered');bRow.appendChild(delBtn);
+      if(grpStatus === 'Confirmed' || grpStatus === 'Packed' || grpStatus === 'Dispatched'){
+        mk('✅ Deliver', BIG_OK, () => changeOrderGroupStatus(group, 'Delivered'));
+        mk('❌ Cancel (stock wapas)', BIG_NO, () => { if(confirm('Order cancel karein? Stock wapas badh jayega.')) changeOrderGroupStatus(group, 'Cancelled'); });
       }
-      // PDF button — group ke saare rows ek PDF mein
-      const pBtn=document.createElement('button'); pBtn.style.cssText='flex:1;min-width:60px;padding:7px 4px;border-radius:8px;border:1px solid #bd9450;background:#fffdf9;color:#bd9450;font-size:.8rem;cursor:pointer';
-      pBtn.textContent='🖨 PDF'; pBtn.onclick=()=>printOrdersPdf(group.map(g=>g.o));
-
-      // Share button — compressed link, WA_NUMBER dynamic
-      const sBtn=document.createElement('button'); sBtn.style.cssText='flex:1;min-width:60px;padding:7px 4px;border-radius:8px;border:1px solid #25d366;background:#f0fff4;color:#128a4b;font-size:.8rem;cursor:pointer';
-      sBtn.textContent='🔗 Share'; sBtn.title='PDF link WhatsApp pe share karo';
-      sBtn.onclick=async()=>{
+      if(grpStatus === 'Rejected' || grpStatus === 'Cancelled'){
+        mk('↩ Wapas Pending karo', 'flex:1;min-width:90px;padding:8px 5px;border-radius:8px;border:1px solid #bd9450;background:#fffdf9;color:#bd9450;font-size:.8rem;cursor:pointer', () => changeOrderGroupStatus(group, 'Pending'));
+      }
+      mk('🖨 PDF', 'flex:1;min-width:60px;padding:7px 4px;border-radius:8px;border:1px solid #bd9450;background:#fffdf9;color:#bd9450;font-size:.8rem;cursor:pointer', () => printOrdersPdf(group.map(g => g.o)));
+      const sBtn = mk('🔗 Share', 'flex:1;min-width:60px;padding:7px 4px;border-radius:8px;border:1px solid #25d366;background:#f0fff4;color:#128a4b;font-size:.8rem;cursor:pointer', async () => {
         try{
-          const link=await encodeOrdersLink(group.map(g=>g.o));
+          const link = await encodeOrdersLink(group.map(g => g.o));
           if(!link){ alert('Link ban nahi saka'); return; }
-          const sn=SITE_CFG.shopName||'Vimi Trend';
-          const msg='Hello '+sn+',\n\n📄 Order PDF:\n'+link+'\n\nCustomer: '+(firstO.customer||'')+(firstO.date?'\nDate: '+firstO.date:'');
-          window.open('https://wa.me/'+(WA_NUMBER||'919146613331')+'?text='+encodeURIComponent(msg),'_blank','noopener');
+          const sn = SITE_CFG.shopName || 'Vimi Trend';
+          const msg = 'Hello ' + sn + ',\n\n📄 Order PDF:\n' + link + '\n\nCustomer: ' + (firstO.customer || '') + (firstO.date ? '\nDate: ' + firstO.date : '');
+          window.open('https://wa.me/' + (WA_NUMBER || '919146613331') + '?text=' + encodeURIComponent(msg), '_blank', 'noopener');
         }catch(e){ alert('Link ban nahi saka'); }
-      };
-
-      // Delete button — group ke saare rows delete karo
-      const dBtn=document.createElement('button'); dBtn.style.cssText='padding:7px 10px;border-radius:8px;border:1px solid #d9d0bf;background:#fff;color:#b3423a;font-size:.8rem;cursor:pointer';
-      dBtn.textContent='🗑'; dBtn.title='Yeh order delete karo';
-      dBtn.onclick=()=>{
-        if(!confirm('Is customer ka yeh order hata dein? ('+(group.length)+' items)')) return;
-        let arr=getOrders();
-        // Index reverse order mein hata do taaki shift na ho
-        const idxs=group.map(g=>g.origIdx).sort((a,b)=>b-a);
-        idxs.forEach(idx=>arr.splice(idx,1));
-        saveOrders(arr); showOrders();
-      };
-      bRow.append(pBtn, sBtn, dBtn);
+      });
+      sBtn.title = 'PDF link WhatsApp pe share karo';
+      const dBtn = mk('🗑', 'padding:7px 10px;border-radius:8px;border:1px solid #d9d0bf;background:#fff;color:#b3423a;font-size:.8rem;cursor:pointer', async () => {
+        const live = ORD_ACCEPTED.includes(grpStatus) && grpStatus !== 'Delivered';
+        if(!confirm('Is customer ka yeh order hamesha ke liye hata dein? (' + group.length + ' items)' + (live ? '\n\nDhyan: stock wapas nahi badhega. Stock wapas chahiye to pehle "Cancel" dabayein.' : ''))) return;
+        const r = await VT.admin('/api/admin/delete', { id: firstO._oid });
+        if(!r.ok){ ordMsg(r.error || 'Delete nahi hua.', false); return; }
+        ORD_OPEN.delete(key); await VT.pullOrders(true); if(ORD_REFRESH) ORD_REFRESH();
+      });
+      dBtn.title = 'Yeh order delete karo';
       body.appendChild(bRow);
       box.appendChild(card);
     });
   }
 
-  function showOrderForm(idx){
-    const o = idx>=0 ? getOrders()[idx] : {};
-    const allProds = [...CURRENT_PRODUCTS,...CURRENT_DECOR];
+  // row = kisi order ki ek item (edit) ya null (naya order)
+  function showOrderForm(row){
+    const o = row || {};
+    const allProds = [...CURRENT_PRODUCTS, ...CURRENT_DECOR];
     const statusOpts = ['Pending','Confirmed','Rejected','Packed','Dispatched','Delivered','Cancelled'];
-    root.innerHTML=`<div class="vt-box">
-      <div class="vt-head"><h2>${idx>=0?'✏️ Order Edit':'➕ Naya Order'}</h2></div>
-      <div class="vt-note" style="font-size:.78rem">WhatsApp pe order aaya? Product chunein, details bharo, Save dabao.</div>
-      <label>Customer Name</label><input type="text" id="oName" placeholder="Customer ka naam" value="${o.customer||''}"><label>Mobile / WhatsApp Number</label><input type="text" id="oMobile" placeholder="9876543210" value="${o.mobile||''}">
-      <label>Date</label><input type="date" id="oDate" value="${o.date||new Date().toISOString().slice(0,10)}">
+    root.innerHTML = `<div class="vt-box">
+      <div class="vt-head"><h2>${row ? '✏️ Order Edit' : '➕ Naya Order'}</h2></div>
+      <div class="vt-note" style="font-size:.78rem">${row ? 'Is item ki details badal sakte hain. Status poore order ka badlega.' : 'Order aaya? Product chunein, details bharo, Save dabao.'}</div>
+      <label>Customer Name (optional)</label><input type="text" id="oName" placeholder="Customer ka naam" value="${vtEsc(o.cname || '')}"><label>Mobile / WhatsApp Number</label><input type="text" id="oMobile" inputmode="numeric" placeholder="9876543210" value="${vtEsc(o.mobile || '')}">
+      <label>Date</label><input type="date" id="oDate" value="${vtEsc(o.date || new Date(Date.now() + 19800000).toISOString().slice(0, 10))}">
       <label>Product</label>
-      <select id="oProd"><option value="">-- Product chunein --</option>${allProds.map(p=>`<option value="${p.naam}" ${o.product===p.naam?'selected':''}>${p.naam}</option>`).join('')}</select>
+      <select id="oProd"><option value="">-- Product chunein --</option>${allProds.map(p => `<option value="${vtEsc(p.naam)}" ${o.product === p.naam ? 'selected' : ''}>${vtEsc(p.naam)}</option>`).join('')}</select>
       <div id="oColPreview" style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0"></div>
-      <label>Colour / Option</label><input type="text" id="oColour" value="${o.colour||''}" placeholder="Colour naam (ya upar se chunein)">
+      <label>Colour / Option</label><input type="text" id="oColour" value="${vtEsc(o.colour || '')}" placeholder="Colour naam (ya upar se chunein)">
       <label>Size</label>
       <div id="oSzChips" style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"></div>
-      <input type="text" id="oSize" value="${o.size||''}" placeholder="Size likhein ya upar se chunein">
-      <label>Qty (pieces)</label><input type="text" id="oQty" value="${o.qty||''}" inputmode="numeric" placeholder="Jaise: 4">
-      <label>Amount ₹</label><input type="text" id="oAmt" value="${o.amount||''}" inputmode="numeric" placeholder="Total amount">
-      <label>Status</label>
+      <input type="text" id="oSize" value="${vtEsc(o.size || '')}" placeholder="Size likhein ya upar se chunein">
+      <label>Qty (pieces)</label><input type="text" id="oQty" value="${vtEsc(o.qty || '')}" inputmode="numeric" placeholder="Jaise: 4">
+      <label>Amount ₹</label><input type="text" id="oAmt" value="${vtEsc(o.amount || '')}" inputmode="numeric" placeholder="Total amount">
+      <label>Status (poore order ka)</label>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0" id="oStChips"></div>
-      <label>Note (optional)</label><input type="text" id="oNote" value="${o.note||''}" placeholder="Koi khas baat">
+      <label>Note (optional)</label><input type="text" id="oNote" value="${vtEsc(o.note || '')}" placeholder="Koi khas baat">
       <div class="vt-msg" id="oMsg"></div>
       <div class="vt-row"><button class="vt-btn vt-primary" id="oSave">💾 Save</button><button class="vt-btn" id="oCancel">Cancel</button></div></div>`;
     $('oCancel').onclick = showOrders;
 
-    // Status chips
-    const stBox=$('oStChips');
-    statusOpts.forEach(s=>{
-      const b=document.createElement('button'); b.type='button';
-      const col=s==='Delivered'?'#128a4b':s==='Cancelled'?'#b3423a':'#bd9450';
-      b.style.cssText=`padding:5px 12px;border-radius:16px;border:2px solid ${col};background:${(o.status||'Pending')===s?col:'#fff'};color:${(o.status||'Pending')===s?'#fff':col};font-size:.75rem;cursor:pointer`;
-      b.textContent=s; b.dataset.s=s;
-      b.onclick=()=>{ stBox.querySelectorAll('button').forEach(x=>{x.style.background='#fff';x.style.color=x.style.borderColor;}); b.style.background=col; b.style.color='#fff'; document.getElementById('oStatus').value=s; };
+    const stBox = $('oStChips');
+    statusOpts.forEach(s => {
+      const b = document.createElement('button'); b.type = 'button';
+      const col = s === 'Delivered' ? '#128a4b' : (s === 'Cancelled' || s === 'Rejected') ? '#b3423a' : '#bd9450';
+      b.style.cssText = `padding:5px 12px;border-radius:16px;border:2px solid ${col};background:${(o.status || 'Pending') === s ? col : '#fff'};color:${(o.status || 'Pending') === s ? '#fff' : col};font-size:.75rem;cursor:pointer`;
+      b.textContent = s; b.dataset.s = s;
+      b.onclick = () => { stBox.querySelectorAll('button').forEach(x => { x.style.background = '#fff'; x.style.color = x.style.borderColor; }); b.style.background = col; b.style.color = '#fff'; $('oStatus').value = s; };
       stBox.appendChild(b);
     });
-    const hidSt=document.createElement('input'); hidSt.type='hidden'; hidSt.id='oStatus'; hidSt.value=o.status||'Pending'; stBox.after(hidSt);
+    const hidSt = document.createElement('input'); hidSt.type = 'hidden'; hidSt.id = 'oStatus'; hidSt.value = o.status || 'Pending'; stBox.after(hidSt);
 
-    // Auto-fill when product selected
     function fillProd(){
-      const p=allProds.find(x=>x.naam===$('oProd').value); if(!p) return;
-      // Colour chips with photos
-      const cpBox=$('oColPreview'); cpBox.textContent='';
-      const cols=getColors(p);
-      cols.forEach(c=>{
-        const wrap=document.createElement('div'); wrap.style.cssText='display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer';
-        const im=document.createElement('img'); im.src=c.photo||''; im.style.cssText='width:44px;height:56px;object-fit:cover;border-radius:6px;border:2px solid '+(c.name===$('oColour').value?'#bd9450':'#d9d0bf');
-        const lb=document.createElement('span'); lb.style.cssText='font-size:.62rem;color:#3b3025;text-align:center;max-width:48px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis'; lb.textContent=c.name||'—';
-        wrap.append(im,lb); cpBox.appendChild(wrap);
-        wrap.onclick=()=>{ $('oColour').value=c.name||''; cpBox.querySelectorAll('img').forEach(i=>i.style.borderColor='#d9d0bf'); im.style.borderColor='#bd9450'; };
+      const p = allProds.find(x => x.naam === $('oProd').value); if(!p) return;
+      const cpBox = $('oColPreview'); cpBox.textContent = '';
+      getColors(p).forEach(c => {
+        const wrap = document.createElement('div'); wrap.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer';
+        const im = document.createElement('img'); im.src = c.photo || ''; im.style.cssText = 'width:44px;height:56px;object-fit:cover;border-radius:6px;border:2px solid ' + (c.name === $('oColour').value ? '#bd9450' : '#d9d0bf');
+        const lb = document.createElement('span'); lb.style.cssText = 'font-size:.62rem;color:#3b3025;text-align:center;max-width:48px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis'; lb.textContent = c.name || '—';
+        wrap.append(im, lb); cpBox.appendChild(wrap);
+        wrap.onclick = () => { $('oColour').value = c.name || ''; cpBox.querySelectorAll('img').forEach(i => i.style.borderColor = '#d9d0bf'); im.style.borderColor = '#bd9450'; };
       });
-      // Size chips
-      const szBox=$('oSzChips'); szBox.textContent='';
-      (p.sizes||[]).forEach(s=>{
-        const b=document.createElement('button'); b.type='button'; b.style.cssText='padding:5px 12px;border-radius:16px;border:2px solid #d9d0bf;background:#fff;color:#3b3025;font-size:.75rem;cursor:pointer';
-        b.textContent=s.label+(s.price?' ₹'+s.price:''); b.dataset.sz=s.label;
-        b.onclick=()=>{ szBox.querySelectorAll('button').forEach(x=>{x.style.background='#fff';x.style.borderColor='#d9d0bf';}); b.style.background='#bd9450';b.style.borderColor='#bd9450';b.style.color='#fff'; $('oSize').value=s.label; if(!$('oAmt').value) $('oAmt').value=s.price; };
+      const szBox = $('oSzChips'); szBox.textContent = '';
+      (p.sizes || []).forEach(s => {
+        const b = document.createElement('button'); b.type = 'button'; b.style.cssText = 'padding:5px 12px;border-radius:16px;border:2px solid #d9d0bf;background:#fff;color:#3b3025;font-size:.75rem;cursor:pointer';
+        b.textContent = s.label + (s.price ? ' ₹' + s.price : ''); b.dataset.sz = s.label;
+        b.onclick = () => { szBox.querySelectorAll('button').forEach(x => { x.style.background = '#fff'; x.style.borderColor = '#d9d0bf'; x.style.color = '#3b3025'; }); b.style.background = '#bd9450'; b.style.borderColor = '#bd9450'; b.style.color = '#fff'; $('oSize').value = s.label; if(!$('oAmt').value) $('oAmt').value = s.price; };
         szBox.appendChild(b);
       });
     }
-    $('oProd').onchange=fillProd; if(o.product) fillProd();
+    $('oProd').onchange = fillProd; if(o.product) fillProd();
 
     $('oSave').onclick = async () => {
-      const naam=$('oProd').value; if(!naam){ const e=$('oMsg'); e.textContent='Product chunein.'; e.style.color='#b3423a'; return; }
-      const item={ customer:$('oName').value.trim(), mobile:$('oMobile').value.trim(), date:$('oDate').value, product:naam, colour:$('oColour').value.trim(), size:$('oSize').value.trim(), qty:$('oQty').value.trim(), amount:$('oAmt').value.trim().replace(/[^0-9]/g,''), status:$('oStatus').value||'Pending', note:$('oNote').value.trim() };
-      const arr=getOrders(); if(idx>=0){ const old=arr[idx]; item._stockDeducted=!!old._stockDeducted; if(item.status==='Confirmed'&&!item._stockDeducted){ const stockOk=await updateStockForOrder(item,-1); if(!stockOk) alert('Stock update nahi hua. Product/size stock manually check karein.'); item._stockDeducted=true; } arr[idx]=item; } else { if(item.status==='Confirmed'){ const stockOk=await updateStockForOrder(item,-1); if(!stockOk) alert('Stock update nahi hua. Product/size stock manually check karein.'); item._stockDeducted=true; } arr.unshift(item); } saveOrders(arr); showOrders();
+      const err = t => { const e = $('oMsg'); e.textContent = t; e.style.color = '#b3423a'; };
+      const naam = $('oProd').value; if(!naam) return err('Product chunein.');
+      const mobRaw = $('oMobile').value.trim(); const mobile = VT.cleanMobile(mobRaw);
+      if(mobRaw && !mobile) return err('Mobile number sahi nahi hai (10 digit).');
+      const qty = parseInt($('oQty').value.trim(), 10); if(!(qty >= 1)) return err('Qty (pieces) likhein, jaise 4.');
+      const amount = parseInt($('oAmt').value.trim().replace(/[^0-9]/g, ''), 10) || 0;
+      const p = allProds.find(x => x.naam === naam); const colour = $('oColour').value.trim(), size = $('oSize').value.trim();
+      const ci = Math.max(0, p ? getColors(p).findIndex(c => c.name === colour) : 0);
+      const item = { product: naam, colour, ci, size, qty, amount, key: (p && size) ? VT.stockKey(p, ci, size) : '' };
+      const common = { name: $('oName').value.trim(), mobile, date: $('oDate').value, status: $('oStatus').value || 'Pending', note: $('oNote').value.trim() };
+      let body;
+      if(row){ // purane order ki ek item badlo
+        const cur = ordWhole(row._oid); if(!cur) return err('Order nahi mila. Manual Sync karein.');
+        cur.items[row._item] = item; body = Object.assign(cur, common);
+      } else { // naya: agar isi mobile + date ka Pending order hai to usi me jodo
+        const same = VT.orders.list.find(x => x.status === 'Pending' && x.date === common.date && mobile && x.mobile === mobile);
+        if(same){ const cur = ordWhole(same.id); cur.items.push(item); body = Object.assign(cur, common); }
+        else body = Object.assign({ items: [item] }, common);
+      }
+      const btn = $('oSave'); btn.disabled = true; btn.textContent = '⏳ Save ho raha hai...';
+      const r = await VT.admin('/api/admin/save', body);
+      if(!r.ok){ btn.disabled = false; btn.textContent = '💾 Save'; return err(r.error || 'Save nahi hua.'); }
+      await VT.pullOrders(true); await VT.pullStock(true); showOrders();
     };
   }
-
   function exportOrdersCsv(orders){
     if(!orders.length){ setMsg('Koi order nahi hai.'); return; }
     const rows=[['Date','Customer','Mobile','Product','Colour','Size','Qty','Amount','Status','Note']];
@@ -4051,7 +4320,7 @@ async function getEffectiveDecorSlides(){
     const uniqCusts=[...new Set(orders.map(o=>o.customer||''))].filter(Boolean);
     const uniqDates=[...new Set(orders.map(o=>o.date||''))].filter(Boolean);
     const orderHdrLine = uniqCusts.length===1
-      ? `<b style="color:#3b3025">${uniqCusts[0]}</b>`+(uniqDates.length===1?` &nbsp;·&nbsp; <span style="color:#9a9080">${uniqDates[0]}</span>`:'')
+      ? `<b style="color:#3b3025">${vtEsc(uniqCusts[0])}</b>`+(uniqDates.length===1?` &nbsp;·&nbsp; <span style="color:#9a9080">${vtEsc(uniqDates[0])}</span>`:'')
       : `${orders.length} items`;
 
     let inner='<div id="vtPrintTop" style="display:flex;gap:10px;align-items:center;margin-bottom:16px;flex-wrap:wrap">'
@@ -4075,9 +4344,9 @@ async function getEffectiveDecorSlides(){
       inner+=`<div style="display:flex;gap:12px;padding:12px;border:2px solid ${o.status==='Delivered'?'#b2e0c2':o.status==='Cancelled'?'#f0c8c5':'#e8dfd0'};border-radius:10px;margin-bottom:10px;background:${o.status==='Cancelled'?'#fff8f8':o.status==='Delivered'?'#f4fbf6':'#fff'};page-break-inside:avoid">
         ${imgHtml}
         <div style="flex:1;min-width:0">
-          <div style="color:#3b3025;font-size:14px;font-weight:700;margin-bottom:3px">${i+1}. ${o.product||'—'}</div>
-          <div style="color:#7a7062;font-size:12px">${[o.colour?'🎨 '+o.colour:'',o.size?'📏 '+o.size:'',o.qty?'Qty: '+o.qty:'',o.amount?'💰 ₹'+o.amount:''].filter(Boolean).join('  &nbsp;·&nbsp;  ')}</div>
-          ${o.note?`<div style="color:#9a7a50;font-size:11px;font-style:italic;margin-top:2px">📝 ${o.note}</div>`:''}
+          <div style="color:#3b3025;font-size:14px;font-weight:700;margin-bottom:3px">${i+1}. ${vtEsc(o.product||'—')}</div>
+          <div style="color:#7a7062;font-size:12px">${[o.colour?'🎨 '+vtEsc(o.colour):'',o.size?'📏 '+vtEsc(o.size):'',o.qty?'Qty: '+o.qty:'',o.amount?'💰 ₹'+o.amount:''].filter(Boolean).join('  &nbsp;·&nbsp;  ')}</div>
+          ${o.note?`<div style="color:#9a7a50;font-size:11px;font-style:italic;margin-top:2px">📝 ${vtEsc(o.note)}</div>`:''}
           <div style="margin-top:5px;font-weight:700;color:${statusColor};font-size:12px">${o.status==='Delivered'?'✅':o.status==='Cancelled'?'❌':o.status==='Dispatched'?'🚚':o.status==='Packed'?'📦':o.status==='Confirmed'?'👍':'⏳'} ${o.status||'Pending'}</div>
         </div>
       </div>`;
@@ -4116,11 +4385,11 @@ async function getEffectiveDecorSlides(){
           return { customer:x.cu||'', date:today, product:x.n, colour:x.c||'', size:x.s||'', qty:String((x.q||1)*(x.pk||1)), amount:String((x.p||0)*(x.q||1)*(x.pk||1)), status:'Pending', note:'', _colIdx:x.ci||0 };
         });
         // Auto-save to admin orders
-        const existing = getOrders();
+        const existing = JSON.parse(localStorage.getItem('vt_orders')||'[]');
         const toAdd = newOrders.filter(no =>
           !existing.some(e => e.product===no.product && e.colour===no.colour && e.size===no.size && e.date===no.date)
         );
-        if(toAdd.length){ saveOrders([...toAdd, ...existing]); }
+        if(toAdd.length && !window.VT_D1){ try{ localStorage.setItem('vt_orders', JSON.stringify([...toAdd, ...existing])); }catch(e){} }
         // Show PDF overlay
         showOrderHashPdf(newOrders, cartItems);
       };
@@ -4139,12 +4408,12 @@ async function getEffectiveDecorSlides(){
     let inner='<div id="vtPrintTop" style="display:flex;gap:10px;align-items:center;margin-bottom:16px;flex-wrap:wrap">'
       +'<img src="logo.jpg" style="height:44px;border-radius:50%;border:2px solid #bd9450" onerror="this.style.display=\'none\'">'
       +'<div><div style="font-size:16px;font-weight:700;color:#3b3025">Vimi Trend — Fashion &amp; Decor</div>'
-      +'<div style="font-size:11px;color:#9a9080">Naya Order Aaya • '+today+'</div></div>'
+      +'<div style="font-size:11px;color:#9a9080">Naya Order Aaya • '+today+'</div>'+(orders[0]&&orders[0].customer?'<div style="font-size:13px;color:#3b3025;font-weight:700">'+vtEsc(orders[0].customer)+'</div>':'')+'</div>'
       +'<div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">'
       +'<button onclick="window.print()" style="background:#bd9450;color:#fff;border:none;padding:9px 20px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600">🖨 Print / Save PDF</button>'
       +'<button onclick="document.getElementById(\'vtPrintOv\').remove()" style="background:#eee;color:#333;border:none;padding:9px 16px;border-radius:8px;cursor:pointer;font-size:13px">✕ Band Karein</button>'
       +'</div></div>'
-      +'<div style="background:#e8f9ee;border:1px solid #b2e0c2;border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:12px;color:#128a4b">✅ Yeh order Admin &gt; Orders mein save ho gaya hai.</div>';
+      +'<div style="background:#e8f9ee;border:1px solid #b2e0c2;border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:12px;color:#128a4b">📄 Order details neeche hain. Status Admin &gt; Orders mein dekhein.</div>';
 
     orders.forEach((o,i)=>{
       const prod=allProds.find(p=>p.naam===o.product);
@@ -4157,8 +4426,8 @@ async function getEffectiveDecorSlides(){
       inner+=`<div style="display:flex;gap:12px;padding:12px;border:2px solid #e8dfd0;border-radius:10px;margin-bottom:10px;background:#fff;page-break-inside:avoid">
         ${imgHtml}
         <div style="flex:1;min-width:0">
-          <div style="font-size:14px;font-weight:700;color:#3b3025;margin-bottom:3px">${i+1}. ${o.product}</div>
-          <div style="color:#7a7062;font-size:12px;line-height:1.8">${[o.colour?'🎨 '+o.colour:'',o.size?'📏 '+o.size:'',o.qty?'📦 Qty: '+o.qty:'',o.amount?'💰 ₹'+o.amount:''].filter(Boolean).join('  &nbsp;·&nbsp;  ')}</div>
+          <div style="font-size:14px;font-weight:700;color:#3b3025;margin-bottom:3px">${i+1}. ${vtEsc(o.product)}</div>
+          <div style="color:#7a7062;font-size:12px;line-height:1.8">${[o.colour?'🎨 '+vtEsc(o.colour):'',o.size?'📏 '+vtEsc(o.size):'',o.qty?'📦 Qty: '+o.qty:'',o.amount?'💰 ₹'+o.amount:''].filter(Boolean).join('  &nbsp;·&nbsp;  ')}</div>
           <div style="margin-top:5px;font-size:11px;color:#bd9450;font-weight:600">⏳ Pending</div>
         </div>
       </div>`;
@@ -4209,7 +4478,7 @@ async function getEffectiveDecorSlides(){
         const ORDERS_KEY='vt_orders';
         const existing=JSON.parse(localStorage.getItem(ORDERS_KEY)||'[]');
         const toAdd=orders.filter(no=>!existing.some(e=>e.product===no.product&&e.colour===no.colour&&e.size===no.size&&e.date===no.date));
-        if(toAdd.length) localStorage.setItem(ORDERS_KEY,JSON.stringify([...toAdd,...existing]));
+        if(toAdd.length && !window.VT_D1) localStorage.setItem(ORDERS_KEY,JSON.stringify([...toAdd,...existing]));
       }catch(e){}
 
       // Build PDF overlay
@@ -4221,19 +4490,19 @@ async function getEffectiveDecorSlides(){
       let html='<div style="display:flex;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap">'
         +'<img src="logo.jpg" style="height:44px;border-radius:50%;border:2px solid #bd9450" onerror="this.style.display=\'none\'">'
         +'<div><div style="font-size:15px;font-weight:700;color:#3b3025">Vimi Trend — Fashion &amp; Decor</div>'
-        +'<div style="font-size:11px;color:#9a9080">Naya Order • '+todayDisp+'</div></div>'
+        +'<div style="font-size:11px;color:#9a9080">Naya Order • '+todayDisp+'</div>'+(orders[0]&&orders[0].customer&&orders[0].customer!=='Customer'?'<div style="font-size:13px;color:#3b3025;font-weight:700">'+vtEsc(orders[0].customer)+'</div>':'')+'</div>'
         +'<div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">'
         +'<button id="vtHashPrint" style="background:#bd9450;color:#fff;border:none;padding:9px 18px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600">🖨 Print/PDF</button>'
         +'<button id="vtHashClose" style="background:#eee;color:#333;border:none;padding:9px 14px;border-radius:8px;cursor:pointer;font-size:13px">✕ Band</button>'
         +'</div></div>'
-        +'<div style="background:#e8f9ee;border:1px solid #b2e0c2;border-radius:8px;padding:9px 12px;margin-bottom:12px;font-size:12px;color:#128a4b">✅ Yeh order Admin &gt; Orders mein save ho gaya hai.</div>';
+        +'<div style="background:#e8f9ee;border:1px solid #b2e0c2;border-radius:8px;padding:9px 12px;margin-bottom:12px;font-size:12px;color:#128a4b">📄 Order details neeche hain. Status Admin &gt; Orders mein dekhein.</div>';
 
       orders.forEach((o,i)=>{
         const col=o._col||null;
         const imgHtml=col&&col.photo
           ?`<img src="${col.photo}" style="width:64px;height:82px;object-fit:cover;border-radius:8px;border:1px solid #e8e0d0;flex:none">`
           :`<div style="width:64px;height:82px;background:#f1ebdd;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:20px;flex:none">📦</div>`;
-        html+=`<div style="display:flex;gap:10px;padding:10px;border:1.5px solid #e8dfd0;border-radius:10px;margin-bottom:8px;background:#fff">${imgHtml}<div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:700;color:#3b3025;margin-bottom:2px">${i+1}. ${o.product}</div><div style="color:#7a7062;font-size:11px;line-height:1.8">${[o.colour?'🎨 '+o.colour:'',o.size?'📏 '+o.size:'',o.qty?'📦 Qty '+o.qty:'',o.amount?'💰 ₹'+o.amount:''].filter(Boolean).join(' · ')}</div><div style="font-size:11px;color:#bd9450;font-weight:600;margin-top:4px">⏳ Pending</div></div></div>`;
+        html+=`<div style="display:flex;gap:10px;padding:10px;border:1.5px solid #e8dfd0;border-radius:10px;margin-bottom:8px;background:#fff">${imgHtml}<div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:700;color:#3b3025;margin-bottom:2px">${i+1}. ${vtEsc(o.product)}</div><div style="color:#7a7062;font-size:11px;line-height:1.8">${[o.colour?'🎨 '+vtEsc(o.colour):'',o.size?'📏 '+vtEsc(o.size):'',o.qty?'📦 Qty '+o.qty:'',o.amount?'💰 ₹'+o.amount:''].filter(Boolean).join(' · ')}</div><div style="font-size:11px;color:#bd9450;font-weight:600;margin-top:4px">⏳ Pending</div></div></div>`;
       });
       html+=`<div style="border-top:2px solid #bd9450;padding-top:10px;text-align:right;font-size:13px;font-weight:700;color:#3b3025">Total Items: ${orders.length} &nbsp;|&nbsp; Total: ₹${totalAmt.toLocaleString('en-IN')}</div>`;
       ov.innerHTML=html;
