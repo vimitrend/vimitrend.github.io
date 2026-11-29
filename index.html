@@ -1375,26 +1375,22 @@ function cartDraw(){
     const mob = VT.cleanMobile(mbEl ? mbEl.value : '');
     if(!mob){ if(mbEl){ mbEl.style.borderColor = '#b3423a'; mbEl.focus(); } toast('Please enter a valid 10-digit mobile number so we can confirm your order.'); return; }
     const cust = { name: (nmEl ? nmEl.value : '').replace(/[<>]/g, '').trim().slice(0, 60), mobile: mob };
-    // Open the tab synchronously so Android/Chrome popup blocking does not stop WhatsApp.
-    const waTab = window.open('about:blank', '_blank');
-    try{ sessionStorage.setItem('vt_order_waiting_confirmation', '1'); }catch(err){}
+    send.style.pointerEvents = 'none'; send.style.opacity = '.7';
     let sub = { ok:false };
     try{ sub = await VT.submitOrder(cust, CART); }catch(err){}
     if(!sub.ok && (sub.status === 409 || sub.status === 400 || sub.status === 429)){
-      try{ if(waTab) waTab.close(); }catch(x){}
-      try{ sessionStorage.removeItem('vt_order_waiting_confirmation'); }catch(err){}
+      send.style.pointerEvents = ''; send.style.opacity = '';
       toast(sub.status === 409 ? VT.stockMsg(sub) : (sub.error || 'Could not place the order. Please check your details.'));
       return;
     }
-    cartRefresh(); cartClose();
     try{
-      const waLink = await cartLink(cust, sub.ok ? sub.id : '');
-      if(waTab){ try{ waTab.opener=null; }catch(x){} waTab.location.href=waLink; }
-      else window.location.href=waLink;
-      toast('WhatsApp khul raha hai — order bhejne ke baad yahan wapas aayein.');
+      const msg = await cartMessage(cust, sub.ok ? sub.id : '');
+      const waLink = 'https://wa.me/' + WA_NUMBER + '?text=' + encodeURIComponent(msg);
+      cartRefresh(); cartClose();
+      VT.orderDone(sub.ok ? sub.id : '', waLink, msg);
     }catch(err){
-      try{ if(waTab) waTab.close(); }catch(x){}
-      toast('WhatsApp link nahi ban payi. Selected products safe hain; dobara try karein.');
+      send.style.pointerEvents = ''; send.style.opacity = '';
+      toast('Could not prepare the WhatsApp message. Your selected products are safe; please try again.');
     }
   });
   box.appendChild(send);
@@ -2344,6 +2340,37 @@ window.VT = (function(){
     }
     ls.set(LEG_DONE, '1');
     return { ok: true, count: n };
+  };
+
+  /* ---------- customer: order save hone ke baad "WhatsApp kholo" box (real tap => app seedha khulta hai) ---------- */
+  VT.orderDone = (id, link, text) => {
+    const old = document.getElementById('vtDone'); if(old) old.remove();
+    const ov = document.createElement('div'); ov.id = 'vtDone';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:rgba(40,30,20,.72);display:flex;align-items:center;justify-content:center;padding:16px';
+    const bx = document.createElement('div');
+    bx.style.cssText = 'background:#fffdf9;border-radius:16px;padding:22px 18px;max-width:380px;width:100%;font-family:Poppins,system-ui,sans-serif;color:#3b3025;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.35)';
+    const mk = (tag, css, txt) => { const e = document.createElement(tag); e.style.cssText = css; if(txt != null) e.textContent = txt; return e; };
+    bx.appendChild(mk('div', 'font-size:2rem;line-height:1', id ? '✅' : '📝'));
+    bx.appendChild(mk('div', 'font-size:1.1rem;font-weight:700;margin:8px 0 4px', id ? 'Order received!' : 'Almost done'));
+    if(id) bx.appendChild(mk('div', 'font-size:.85rem;color:#7a7062', 'Order ID: ' + id));
+    bx.appendChild(mk('div', 'font-size:.88rem;margin:12px 0 14px;line-height:1.5', 'Last step: tap the green button and press Send in WhatsApp, so we can confirm your order.'));
+    const a = mk('a', 'display:block;padding:14px;border-radius:12px;background:#25d366;color:#fff;font-weight:700;font-size:1rem;text-decoration:none', 'Open WhatsApp & Send');
+    a.href = link; a.rel = 'noopener';
+    a.addEventListener('click', () => { try{ sessionStorage.setItem('vt_order_waiting_confirmation', '1'); }catch(e){} });
+    bx.appendChild(a);
+    const cp = mk('button', 'margin-top:10px;width:100%;padding:11px;border-radius:12px;border:1.5px solid #d9d0bf;background:#fff;color:#3b3025;font-size:.88rem;cursor:pointer;font-family:inherit', 'WhatsApp not opening? Copy message');
+    cp.type = 'button';
+    cp.onclick = async () => {
+      let ok = false;
+      try{ await navigator.clipboard.writeText(text); ok = true; }catch(e){
+        try{ const t = document.createElement('textarea'); t.value = text; t.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(t); t.select(); ok = document.execCommand('copy'); t.remove(); }catch(e2){}
+      }
+      cp.textContent = ok ? '✓ Copied. Now open WhatsApp and paste it to our number.' : 'Could not copy. Please message us on WhatsApp.';
+    };
+    bx.appendChild(cp);
+    const cl = mk('button', 'margin-top:8px;background:none;border:0;color:#9a9080;font-size:.82rem;cursor:pointer;font-family:inherit', 'Close');
+    cl.type = 'button'; cl.onclick = () => ov.remove(); bx.appendChild(cl);
+    ov.appendChild(bx); document.body.appendChild(ov);
   };
   return VT;
 })();
