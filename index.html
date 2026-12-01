@@ -1327,7 +1327,7 @@ function cartDraw(){
   CART.forEach((it, i) => {
     const row = document.createElement('div'); row.className = 'cart-row';
     const im = document.createElement('img'); im.alt = '';
-    const prod = (typeof CURRENT_PRODUCTS !== 'undefined' ? CURRENT_PRODUCTS : []).concat(typeof CURRENT_DECOR !== 'undefined' ? CURRENT_DECOR : []).find(p => p.naam === it.naam);
+    const prod = (typeof CURRENT_PRODUCTS !== 'undefined' ? CURRENT_PRODUCTS : []).concat(typeof CURRENT_DECOR !== 'undefined' ? CURRENT_DECOR : []).find(p => vtSame(p, it));
     const col = prod ? (getColors(prod).find(cc => cc.name === it.color) || getColors(prod)[0]) : null;
     if(col && col.photo){
       im.src = col.photo;
@@ -1450,7 +1450,7 @@ function openPicker(p, colorIdx){
   // Cart mein jo items hain, unse q pre-fill karo (taki selection wapas dikhey)
   const q = {};
   CART.forEach(x => {
-    if(x.naam !== p.naam) return;
+    if(!vtSame(p, x)) return;
     const ci = x.colorIdx != null ? x.colorIdx : 0;
     const szIdx = PSZ.findIndex(s => (s.label || '') === (x.size || ''));
     if(szIdx < 0) return;
@@ -2186,6 +2186,23 @@ window.VT = (function(){
   VT.dropStock = async p => { try{ await VT.admin('/api/admin/stock-delete', { names: [vtPre(p)] }); await VT.pullStock(true); }catch(e){} };
   VT.deletePhotos = async p => { const urls = VT.photosOf(p); if(!urls.length) return { ok: true, deleted: 0, missing: 0, failed: 0 }; try{ return await VT.admin('/api/admin/imagekit-delete', { urls }); }catch(e){ return { ok: false, error: String(e && e.message || e) }; } };
   VT.delMsg = r => !r ? '' : (r.ok ? ('\nImageKit se ' + r.deleted + ' photo hat gayi' + (r.failed ? (', ' + r.failed + ' nahi hati') : '') + '.') : ('\nImageKit photos nahi hat paayi: ' + (r.error || '')));
+  // same naam ke products: jinki uid nahi, unko photo se banti pakki (sabhi phones par ek jaisi) uid milti hai
+  VT.ensureUids = () => {
+    let ch = false;
+    [typeof CURRENT_PRODUCTS !== 'undefined' ? CURRENT_PRODUCTS : [], typeof CURRENT_DECOR !== 'undefined' ? CURRENT_DECOR : []].forEach(arr => {
+      const cnt = {}; arr.forEach(x => { cnt[x.naam] = (cnt[x.naam] || 0) + 1; });
+      const used = {};
+      arr.forEach(x => { if(x.uid) used[x.uid] = 1; });
+      arr.forEach(x => {
+        if(x.uid || cnt[x.naam] < 2) return;
+        const h = s => { let a = 5381; for(let i = 0; i < s.length; i++) a = ((a * 33) ^ s.charCodeAt(i)) >>> 0; return a.toString(36); };
+        let u = 'd' + h(String(x.naam) + '|' + String(x.photo || '') + '|' + String(x.design || '')), n = 1, b = u;
+        while(used[u]) u = b + (n++);
+        used[u] = 1; x.uid = u; ch = true;
+      });
+    });
+    return ch;
+  };
   VT.visCols = p => { const all = getColors(p).map((c, i) => ({ c, i })); const ok = all.filter(x => !VT.colOut(p, x.i)); return ok.length ? ok : all; };
 
   async function api(path, opt){
@@ -2250,6 +2267,7 @@ window.VT = (function(){
     return true;
   };
   VT.onProducts = () => {
+    try{ VT.ensureUids(); }catch(e){}
     if(VT._stT) return;
     VT.pullStock(true);
     VT._stT = setInterval(() => { if(!document.hidden) VT.pullStock(); }, 20000);
@@ -2826,22 +2844,45 @@ if(window.__vtProductsReady) window.VT.onProducts();
     b.className = 'vt-btn' + (cls ? ' ' + cls : ''); b.textContent = label; b.onclick = fn; return b;
   }
 
-  // purane same-naam products: pehle ko purana stock, baaki ko apni alag stock ID
   function fixDupes(){
-    [['fashion', CURRENT_PRODUCTS, persist], ['decor', CURRENT_DECOR, persistDecor]].forEach(([k, arr, fn]) => {
-      const seen = {}; let ch = false;
-      const out = arr.map(x => { const n = x.naam; if(!seen[n]){ seen[n] = 1; return x; } if(x.uid) return x; ch = true; return Object.assign({}, x, { uid: vtNewUid() }); });
-      if(ch) fn(out);
-    });
+    if(VT.ensureUids()){ persist(CURRENT_PRODUCTS.slice()); persistDecor(CURRENT_DECOR.slice()); }
   }
+  // alag "Out of Stock" box: poora khatam product + jinke kuch colours khatam hain
+  function outBox(list, arr, editFn, delFn){
+    const full = [], part = [];
+    arr.forEach((p, i) => {
+      if(VT.prodOut(p)) full.push({ p, i });
+      else { const cols = (p.variantSizes || []).map((a, ci) => VT.colOut(p, ci) ? ci : -1).filter(x => x >= 0); if(cols.length) part.push({ p, i, cols }); }
+    });
+    const box = document.createElement('div');
+    box.style.cssText = 'background:#fff3f2;border:2px solid #e9b3ae;border-radius:12px;padding:12px;margin-bottom:14px';
+    const h = document.createElement('div'); h.style.cssText = 'font-weight:700;color:#a12a20;font-size:.95rem;margin-bottom:6px';
+    h.textContent = '🚫 Out of Stock (' + full.length + ' product' + (part.length ? ', ' + part.length + ' me kuch colour' : '') + ')'; box.appendChild(h);
+    const note = document.createElement('div'); note.style.cssText = 'font-size:.78rem;color:#7a4a45;margin-bottom:8px';
+    note.textContent = 'Ye website par nahi dikhte. Stock daalne ke liye Edit karein, to wapas live ho jayenge. Delete karne par photos ImageKit se bhi hat jayengi.'; box.appendChild(note);
+    if(!full.length && !part.length){ const e = document.createElement('div'); e.style.cssText = 'font-size:.85rem;color:#2f6b3a'; e.textContent = '✅ Abhi koi product out of stock nahi hai.'; box.appendChild(e); list.appendChild(box); return; }
+    const row = (p, i, line, withDel) => {
+      const r = document.createElement('div'); r.className = 'vt-item'; r.style.cssText = 'background:#fff;border-color:#e9b3ae';
+      const img = document.createElement('img'); if(p.photo) img.src = p.photo; img.alt = '';
+      const info = document.createElement('div'); info.className = 'vt-info';
+      const nm = document.createElement('b'); nm.textContent = p.naam + (p.design ? ' • Design ' + p.design : '');
+      const mt = document.createElement('span'); mt.textContent = line; info.append(nm, mt);
+      const b = document.createElement('div'); b.className = 'vt-btns'; b.append(mkBtn('Stock daalo (Edit)', () => editFn(i)));
+      if(withDel) b.append(mkBtn('Delete', () => delFn(i), 'vt-danger'));
+      r.append(img, info, b); box.appendChild(r);
+    };
+    full.forEach(({ p, i }) => row(p, i, 'Poora stock khatam (saare colour/size 0)', true));
+    part.forEach(({ p, i, cols }) => { const cn = getColors(p); row(p, i, 'Ye colour khatam: ' + cols.map(ci => (cn[ci] && cn[ci].name) || ('Colour ' + (ci + 1))).join(', ') + ' (baaki colour dikhte hain)', false); });
+    list.appendChild(box);
+  }
+
   function renderList(){
     if(!window.__vtFixed){ window.__vtFixed = true; fixDupes(); }
     if(ADM_TAB === 'decor') return renderDecorList();
     const list = $('vtList'); list.textContent = '';
     if(!CURRENT_PRODUCTS.length){ list.textContent = 'Abhi koi product nahi hai.'; return; }
-    const outN = CURRENT_PRODUCTS.filter(p => VT.prodOut(p)).length;
-    if(outN){ const hd = document.createElement('div'); hd.style.cssText = 'background:#fdeceb;border:1px solid #e9b3ae;color:#a12a20;border-radius:10px;padding:9px 12px;margin-bottom:10px;font-weight:600;font-size:.85rem'; hd.textContent = '🚫 Out of Stock: ' + outN + ' product (website par nahi dikhte). Edit me stock daalo to wapas live; Delete karo to photos ImageKit se bhi hat jayengi. Neeche laal tag wale products dekhein.'; list.appendChild(hd); }
-    CURRENT_PRODUCTS.map((p, i) => ({ p, i })).sort((a, b) => (VT.prodOut(b.p) ? 1 : 0) - (VT.prodOut(a.p) ? 1 : 0)).forEach(({ p, i }) => {
+    outBox(list, CURRENT_PRODUCTS, showForm, del);
+    CURRENT_PRODUCTS.map((p, i) => ({ p, i })).filter(({ p }) => !VT.prodOut(p)).forEach(({ p, i }) => {
       const row = document.createElement('div'); row.className = 'vt-item'; if(VT.prodOut(p)) row.style.cssText = 'background:#fff3f2;border-color:#e9b3ae';
       const img = document.createElement('img'); if(p.photo) img.src = p.photo; img.alt = '';
       const info = document.createElement('div'); info.className = 'vt-info';
@@ -3048,7 +3089,8 @@ if(window.__vtProductsReady) window.VT.onProducts();
   function renderDecorList(){
     const list = $('vtList'); list.textContent = '';
     if(!CURRENT_DECOR.length){ list.textContent = 'Abhi koi Decor product nahi hai. Upar "+ Naya Decor Product" dabayein.'; return; }
-    CURRENT_DECOR.forEach((p, i) => {
+    outBox(list, CURRENT_DECOR, showDecorForm, delDecor);
+    CURRENT_DECOR.map((p, i) => ({ p, i })).filter(({ p }) => !VT.prodOut(p)).forEach(({ p, i }) => {
       const row = document.createElement('div'); row.className = 'vt-item';
       const img = document.createElement('img'); if(p.photo) img.src = p.photo; img.alt = '';
       const info = document.createElement('div'); info.className = 'vt-info';
