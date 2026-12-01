@@ -1699,17 +1699,29 @@ function drawDecor(list){
     card.append(photo, info); card._p = p; grid.appendChild(card); shDeco(card);
   });
 }
-let CATS = ['1 Piece', '2 Piece', '3 Piece'];
+let CATS = [];
 let ACTIVE_CAT = '';
 function getCategory(p){
-  if(p.category && CATS.indexOf(p.category) >= 0) return p.category;
+  // category likhi hui hai (khali '' bhi = "koi category nahi") to wahi; warna naam se pehchan
+  if(typeof p.category === 'string' && p.category !== '__custom__') return p.category;
   const m = /(?:^|[^0-9])([123])\\s*[- ]?\\s*(?:piece|pc|pcs)\\b/i.exec(p.naam || '');
-  return m ? m[1] + ' Piece' : '';
+  const auto = m ? m[1] + ' Piece' : '';
+  if(!auto) return '';
+  let strict = false, known = false;
+  (typeof CURRENT_PRODUCTS !== 'undefined' ? CURRENT_PRODUCTS : []).forEach(q => { if(typeof q.category === 'string'){ strict = true; if(q.category === auto) known = true; } });
+  return (!strict || known) ? auto : '';   // delete ki hui category naam se wapas na aaye
+}
+// sab categories ki list (admin ke liye): jo extra bani + jo products me hain
+function vtCatList(){
+  let extra = []; try{ extra = JSON.parse(localStorage.getItem('vt_extra_cats') || '[]'); }catch(e){}
+  const out = [];
+  extra.concat((typeof CURRENT_PRODUCTS !== 'undefined' ? CURRENT_PRODUCTS : []).map(getCategory)).forEach(c => { if(c && out.indexOf(c) < 0) out.push(c); });
+  return out;
 }
 function renderProducts(list){
-  const dynCats = [];
-  list.forEach(p => { const c = p.category; if(c && dynCats.indexOf(c) < 0 && ['1 Piece', '2 Piece', '3 Piece'].indexOf(c) < 0) dynCats.push(c); });
-  CATS = ['1 Piece', '2 Piece', '3 Piece'].concat(dynCats);
+  const seenC = []; list.forEach(p => { const c = getCategory(p); if(c && seenC.indexOf(c) < 0) seenC.push(c); });
+  const prefC = ['1 Piece', '2 Piece', '3 Piece'];
+  CATS = prefC.filter(c => seenC.indexOf(c) >= 0).concat(seenC.filter(c => prefC.indexOf(c) < 0));
   const bar = document.getElementById('catBar');
   const present = CATS.filter(c => list.some(p => getCategory(p) === c));
   if(ACTIVE_CAT && !present.includes(ACTIVE_CAT)) ACTIVE_CAT = '';
@@ -2850,9 +2862,9 @@ if(window.__vtProductsReady) window.VT.onProducts();
   }
 
   function showNameManager(){
-    const BUILTIN = ['1 Piece','2 Piece','3 Piece'];
+    const mat = list => list.map(p => typeof p.category === 'string' ? p : { ...p, category: getCategory(p) });
     const customCats = () => { try{ return JSON.parse(localStorage.getItem('vt_extra_cats') || '[]'); }catch(e){ return []; } };
-    const cats = [...new Set([...BUILTIN, ...customCats(), ...CURRENT_PRODUCTS.map(p => p.category).filter(Boolean)])];
+    const cats = vtCatList();
     root.innerHTML = `<div class="vt-box"><div class="vt-head"><h2>Category aur Product Name Manage</h2><button class="vt-btn" id="nmBack">← Admin</button></div>
       <div style="position:sticky;top:0;z-index:5;background:#fffdf9;padding:8px 0;margin-bottom:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
         <button class="vt-btn vt-primary" id="nmSaveAll" style="font-weight:700">💾 Save Changes</button><span id="nmState" style="font-size:.82rem;color:#7a7062">Koi badlav nahi</span></div>
@@ -2871,7 +2883,7 @@ if(window.__vtProductsReady) window.VT.onProducts();
     cats.forEach(c => {
       const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:6px;align-items:center;margin:8px 0;flex-wrap:wrap';
       const input = mkIn(c, 120); catIn.push({ orig: c, el: input });
-      const delb = mkBtn('Delete', async () => { if(!confirm('Category ' + c + ' delete karein? Is category ke products ko Auto category par set kiya jayega.')) return; const arr = customCats().filter(x => x !== c); localStorage.setItem('vt_extra_cats', JSON.stringify(arr)); const updated = CURRENT_PRODUCTS.map(p => p.category === c ? { ...p, category: null } : p); if(await persist(updated)){ ACTIVE_CAT = ''; showNameManager(); } }, 'vt-danger');
+      const delb = mkBtn('Delete', async () => { if(!confirm('Category "' + c + '" delete karein? Is category ke products delete nahi honge, sirf unki category hat jayegi (wo sirf "All" me dikhenge).')) return; const arr = customCats().filter(x => x !== c); localStorage.setItem('vt_extra_cats', JSON.stringify(arr)); const updated = mat(CURRENT_PRODUCTS).map(p => p.category === c ? { ...p, category: '' } : p); if(await persist(updated)){ ACTIVE_CAT = ''; showNameManager(); } }, 'vt-danger');
       row.append(input, delb); catBox.appendChild(row);
     });
     const prodBox = $('nmProducts');
@@ -2895,11 +2907,11 @@ if(window.__vtProductsReady) window.VT.onProducts();
       for(const x of prodIn){ if(!x.el.value.trim()){ alert('Product ka naam khali nahi ho sakta.'); return; } }
       btn.disabled = true; btn.textContent = 'Save ho raha hai...';
       // categories
-      const extra = customCats().map(c => catMap[c] || c).filter(c => !BUILTIN.includes(c));
-      Object.values(catMap).forEach(nv => { if(!BUILTIN.includes(nv) && !extra.includes(nv)) extra.push(nv); });
+      const extra = customCats().map(c => catMap[c] || c);
+      Object.values(catMap).forEach(nv => { if(!extra.includes(nv)) extra.push(nv); });
       localStorage.setItem('vt_extra_cats', JSON.stringify([...new Set(extra)]));
       const names = {}; prodIn.forEach(x => { const nv = x.el.value.trim(); if(nv !== x.orig) names[x.i] = nv; });
-      const updated = CURRENT_PRODUCTS.map((p, i) => { let q = p; if(p.category && catMap[p.category]) q = { ...q, category: catMap[p.category] }; if(names[i] != null) q = { ...q, naam: names[i] }; return q; });
+      const updated = mat(CURRENT_PRODUCTS).map((p, i) => { let q = p; if(p.category && catMap[p.category]) q = { ...q, category: catMap[p.category] }; if(names[i] != null) q = { ...q, naam: names[i] }; return q; });
       const ok = await persist(updated);
       btn.disabled = false; btn.textContent = '💾 Save Changes';
       if(ok){ ACTIVE_CAT = ''; showNameManager(); const st = $('nmState'); if(st){ st.textContent = '✅ Sab badlav save ho gaye. Website par live karne ke liye Save & Publish karein.'; st.style.color = '#2f6b3a'; } }
@@ -3030,7 +3042,7 @@ if(window.__vtProductsReady) window.VT.onProducts();
       <div class="vt-hint">Har size ke aage uska rate likhein. Naya size chahiye to "+ Size Add Karein" dabayein, neeche naya box aa jayega.</div>
       <div class="vt-hint"><b>Packing (optional):</b> har size ke Size aur Rate ke beech me packing ka box hai. Khali chhodenge to wo size piece ke hisaab se bikega. Packing 3, 4 ya koi bhi number likhenge to customer Qty pack mein chunega aur amount (Qty × Packing × 1 piece rate) banega; pieces bhi Qty × Packing se calculate honge. Rate hamesha 1 piece ka likhein.</div>
       <label>Category (customer isse filter karega)</label>
-      <select id="fCat"><option value="">Auto (naam se pehchane, jaise "3 Piece Set")</option><option>1 Piece</option><option>2 Piece</option><option>3 Piece</option>${(()=>{const extra=JSON.parse(localStorage.getItem('vt_extra_cats')||'[]');return extra.map(c=>`<option>${c}</option>`).join('');})()}<option value="__custom__">+ Naya Category likhein...</option></select>
+      <select id="fCat"><option value="">Auto (naam se pehchane, jaise "3 Piece Set")</option>${vtCatList().map(c=>`<option value="${String(c).replace(/"/g,'&quot;')}">${String(c).replace(/[<>&]/g,'')}</option>`).join('')}<option value="__custom__">+ Naya Category likhein...</option></select>
       <input type="text" id="fCatCustom" placeholder="Category naam likhein (jaise: Ghaghra, Kurti...)" style="display:none;margin-top:6px;width:100%;padding:10px;border:1px solid #cfc7b8;border-radius:8px;font-family:inherit;font-size:.9rem">
       <label>Colour wali photos (ek saath kai chun sakte hain)</label><input type="file" id="fFile" accept="image/*" multiple>
       <div class="vt-hint"><b>Photo par click karke select karein.</b> Selected photo ke size, rate, packing aur stock upar isi box mein edit karein. Colour naam bhi neeche likhein. Main photo ke liye Main dabayein.</div>
