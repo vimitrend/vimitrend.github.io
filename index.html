@@ -2868,17 +2868,25 @@ if(window.__vtProductsReady) window.VT.onProducts();
     root.innerHTML = `<div class="vt-box"><div class="vt-head"><h2>Category aur Product Name Manage</h2><button class="vt-btn" id="nmBack">← Admin</button></div>
       <div style="position:sticky;top:0;z-index:5;background:#fffdf9;padding:8px 0;margin-bottom:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
         <button class="vt-btn vt-primary" id="nmSaveAll" style="font-weight:700">💾 Save Changes</button><span id="nmState" style="font-size:.82rem;color:#7a7062">Koi badlav nahi</span></div>
-      <div style="padding:12px;border:1px solid #d9d0bf;border-radius:10px;margin-bottom:14px"><b>Category List</b><div id="nmCats"></div><div class="vt-hint">Naam badal kar upar <b>Save Changes</b> dabayein. Category naam badalne par Fashion products ki category bhi update hogi.</div></div>
-      <div style="padding:12px;border:1px solid #d9d0bf;border-radius:10px"><b>Product Name List (Fashion)</b><div id="nmProducts"></div><div class="vt-hint">Jitne naam badalne hain badal lein, phir ek baar <b>Save Changes</b> dabayein.</div></div></div>`;
-    const catIn = [], prodIn = [];
-    const dirty = () => catIn.filter(x => x.el.value.trim() !== x.orig).length + prodIn.filter(x => x.el.value.trim() !== x.orig).length;
+      <div style="padding:12px;border:1px solid #d9d0bf;border-radius:10px;margin-bottom:14px"><b>Category List</b><div id="nmCats"></div><div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap"><input id="nmNewCat" placeholder="Nayi category ka naam (jaise 1 Piece)" style="flex:1;min-width:150px;padding:9px;border:1px solid #d9d0bf;border-radius:8px"><button class="vt-btn vt-primary" id="nmAddCat">+ Category Add</button></div><div class="vt-hint">Naam badal kar upar <b>Save Changes</b> dabayein. Category naam badalne par Fashion products ki category bhi update hogi.</div></div>
+      <div style="padding:12px;border:1px solid #d9d0bf;border-radius:10px"><b>Product Name List (Fashion)</b><div id="nmProducts"></div><div class="vt-hint">Naam badlein ya har product ke saamne category chunein, phir ek baar <b>Save Changes</b> dabayein.</div></div></div>`;
+    const catIn = [], prodIn = [], selIn = [];
+    const dirty = () => catIn.filter(x => x.el.value.trim() !== x.orig).length + prodIn.filter(x => x.el.value.trim() !== x.orig).length + selIn.filter(x => x.el.value !== x.orig).length;
     const paint = () => {
       const n = dirty();
       catIn.concat(prodIn).forEach(x => { x.el.style.borderColor = x.el.value.trim() !== x.orig ? '#bd9450' : '#d9d0bf'; x.el.style.background = x.el.value.trim() !== x.orig ? '#fff8e8' : ''; });
+      selIn.forEach(x => { x.el.style.borderColor = x.el.value !== x.orig ? '#bd9450' : '#d9d0bf'; x.el.style.background = x.el.value !== x.orig ? '#fff8e8' : '#fff'; });
       $('nmState').textContent = n ? n + ' badlav abhi save nahi hue' : 'Koi badlav nahi'; $('nmState').style.color = n ? '#a15f10' : '#7a7062';
     };
     $('nmBack').onclick = () => { if(dirty() && !confirm('Aapke badlav abhi save nahi hue. Bina save kiye wapas jayein?')) return; showPanel(); };
     const mkIn = (val, min) => { const el = document.createElement('input'); el.value = val; el.style.cssText = 'flex:1;min-width:' + min + 'px;padding:9px;border:1px solid #d9d0bf;border-radius:8px'; el.addEventListener('input', paint); return el; };
+    $('nmAddCat').onclick = () => {
+      const nv = $('nmNewCat').value.trim();
+      if(!nv) return alert('Category ka naam likhein.');
+      if(cats.includes(nv)) return alert('Ye category pehle se hai.');
+      if(dirty()) return alert('Pehle upar Save Changes dabayein, phir nayi category add karein.');
+      const arr = customCats(); arr.push(nv); localStorage.setItem('vt_extra_cats', JSON.stringify(arr)); showNameManager();
+    };
     const catBox = $('nmCats');
     cats.forEach(c => {
       const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:6px;align-items:center;margin:8px 0;flex-wrap:wrap';
@@ -2890,8 +2898,12 @@ if(window.__vtProductsReady) window.VT.onProducts();
     CURRENT_PRODUCTS.forEach((p, i) => {
       const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:6px;align-items:center;margin:8px 0;flex-wrap:wrap';
       const input = mkIn(p.naam, 160); prodIn.push({ orig: p.naam, el: input, i });
+      const sel = document.createElement('select'); sel.style.cssText = 'padding:9px;border:1px solid #d9d0bf;border-radius:8px;background:#fff;max-width:100%;font-family:inherit';
+      const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '— koi category nahi —'; sel.appendChild(o0);
+      cats.forEach(c => { const o = document.createElement('option'); o.value = c; o.textContent = c; sel.appendChild(o); });
+      const cur = getCategory(p); sel.value = cats.includes(cur) ? cur : ''; selIn.push({ orig: sel.value, el: sel, i }); sel.addEventListener('change', paint);
       const delb = mkBtn('Delete', async () => { if(!confirm('Product delete karein?\n' + p.naam)) return; const updated = CURRENT_PRODUCTS.slice(); updated.splice(i, 1); if(await persist(updated)){ try{ VT.dropStock(p); }catch(e){} showNameManager(); } }, 'vt-danger');
-      row.append(input, delb); prodBox.appendChild(row);
+      row.append(input, sel, delb); prodBox.appendChild(row);
     });
     $('nmSaveAll').onclick = async () => {
       const btn = $('nmSaveAll');
@@ -2911,7 +2923,8 @@ if(window.__vtProductsReady) window.VT.onProducts();
       Object.values(catMap).forEach(nv => { if(!extra.includes(nv)) extra.push(nv); });
       localStorage.setItem('vt_extra_cats', JSON.stringify([...new Set(extra)]));
       const names = {}; prodIn.forEach(x => { const nv = x.el.value.trim(); if(nv !== x.orig) names[x.i] = nv; });
-      const updated = mat(CURRENT_PRODUCTS).map((p, i) => { let q = p; if(p.category && catMap[p.category]) q = { ...q, category: catMap[p.category] }; if(names[i] != null) q = { ...q, naam: names[i] }; return q; });
+      const assign = {}; selIn.forEach(x => { if(x.el.value !== x.orig) assign[x.i] = x.el.value; });
+      const updated = mat(CURRENT_PRODUCTS).map((p, i) => { let q = p; if(p.category && catMap[p.category]) q = { ...q, category: catMap[p.category] }; if(assign[i] != null) q = { ...q, category: catMap[assign[i]] || assign[i] }; if(names[i] != null) q = { ...q, naam: names[i] }; return q; });
       const ok = await persist(updated);
       btn.disabled = false; btn.textContent = '💾 Save Changes';
       if(ok){ ACTIVE_CAT = ''; showNameManager(); const st = $('nmState'); if(st){ st.textContent = '✅ Sab badlav save ho gaye. Website par live karne ke liye Save & Publish karein.'; st.style.color = '#2f6b3a'; } }
