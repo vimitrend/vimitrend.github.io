@@ -1211,12 +1211,15 @@ document.addEventListener('click', e => {
   }
   trackWA(type, what);
 }, true);
+function vtPre(p){ return p && p.uid ? '~' + p.uid : (p ? p.naam : ''); }   // stock key ka pehla hissa: naya product = uid (naam same ho to bhi alag), purana = naam
+function vtSame(p, x){ return !!p && p.naam === x.naam && (p.uid || '') === (x.uid || ''); }
+function vtNewUid(){ return Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4); }
 const CART_KEY = 'vt_cart_v1';
 let CART = [];
 try{ const s = JSON.parse(localStorage.getItem(CART_KEY) || '[]'); if(Array.isArray(s)) CART = s.filter(x => x && x.naam && x.price > 0 && x.qty > 0); }catch(e){}
 function cartSave(){ try{ localStorage.setItem(CART_KEY, JSON.stringify(CART)); }catch(e){} }
 const rupee = n => '₹' + Number(n).toLocaleString('en-IN');
-function cartKey(x){ return [x.naam, x.color || '', x.size || '', x.design || '', packOf(x)].join('|'); }
+function cartKey(x){ return [x.naam, x.uid || '', x.color || '', x.size || '', x.design || '', packOf(x)].join('|'); }
 const packOf = x => (x && x.pack > 1) ? Math.floor(x.pack) : 1;   // 1 pack me kitne piece (1 = piece wise)
 const szPack = (p, s) => packOf(s) > 1 ? packOf(s) : packOf(p);   // size ki apni packing, nahi to product ki purani packing
 const anyPack = p => (p.sizes || []).some(s => szPack(p, s) > 1);
@@ -1228,7 +1231,7 @@ function cartAdd(item, qty){
   const k = cartKey(item);
   const ex = CART.find(x => cartKey(x) === k);
   if(ex){ ex.qty += qty; ex.price = item.price; ex.pack = item.pack || null; }
-  else CART.push({ naam:item.naam, kind:item.kind || 'fashion', color:item.color || null, size:item.size || null, price:item.price, design:item.design || null, sku:item.sku || null, pack:item.pack || null, photo:item.photo||null, colorIdx:item.colorIdx!=null?item.colorIdx:null, qty:qty });
+  else CART.push({ naam:item.naam, uid:item.uid || null, kind:item.kind || 'fashion', color:item.color || null, size:item.size || null, price:item.price, design:item.design || null, sku:item.sku || null, pack:item.pack || null, photo:item.photo||null, colorIdx:item.colorIdx!=null?item.colorIdx:null, qty:qty });
   cartSave(); cartRefresh();
 }
 
@@ -1543,12 +1546,12 @@ function pickDraw(){
   add.disabled = !rows.length;
   add.onclick = () => {
     // Pehle is product ki SAARI entries cart se hata do
-    CART = CART.filter(x => x.naam !== p.naam);
+    CART = CART.filter(x => !vtSame(p, x));
     // Ab picker ki current state se naya cart banao (replace, not add)
     groups.forEach(g => {
       const ci = cols.indexOf(g.col);
       g.rows.forEach(r => {
-        CART.push({ naam:p.naam, kind:isD?'decor':'fashion', color:g.col?g.col.name:null, size:r.label||null, price:r.price, design:p.design, sku:p.sku, pack:r.pack>1?r.pack:null, photo:g.col?g.col.photo:(cols[0]?cols[0].photo:null), colorIdx:ci>=0?ci:0, qty:r.qty });
+        CART.push({ naam:p.naam, uid:p.uid || null, kind:isD?'decor':'fashion', color:g.col?g.col.name:null, size:r.label||null, price:r.price, design:p.design, sku:p.sku, pack:r.pack>1?r.pack:null, photo:g.col?g.col.photo:(cols[0]?cols[0].photo:null), colorIdx:ci>=0?ci:0, qty:r.qty });
       });
     });
     cartSave(); cartRefresh();
@@ -2163,14 +2166,14 @@ window.VT = (function(){
   VT.fmtMobile = m => /^\d{10}$/.test(m || '') ? m.slice(0,5) + ' ' + m.slice(5) : (m || '');
   VT.stockKey = (p, ci, label) => {
     const hasV = !!(p.variantSizes && p.variantSizes[ci] && p.variantSizes[ci].length);
-    return p.naam + '|' + (hasV ? ci : '*') + '|' + String(label || '').toLowerCase();
+    return vtPre(p) + '|' + (hasV ? ci : '*') + '|' + String(label || '').toLowerCase();
   };
   VT.slots = () => { // har (product, size) jiska stock tracked hai
     const out = [];
     const all = [].concat(typeof CURRENT_PRODUCTS !== 'undefined' ? CURRENT_PRODUCTS : [], typeof CURRENT_DECOR !== 'undefined' ? CURRENT_DECOR : []);
     all.forEach(p => {
-      (p.sizes || []).forEach(s => out.push({ s, key: p.naam + '|*|' + String(s.label || '').toLowerCase() }));
-      (p.variantSizes || []).forEach((arr, ci) => { if(arr && arr.length) arr.forEach(s => out.push({ s, key: p.naam + '|' + ci + '|' + String(s.label || '').toLowerCase() })); });
+      (p.sizes || []).forEach(s => out.push({ s, key: vtPre(p) + '|*|' + String(s.label || '').toLowerCase() }));
+      (p.variantSizes || []).forEach((arr, ci) => { if(arr && arr.length) arr.forEach(s => out.push({ s, key: vtPre(p) + '|' + ci + '|' + String(s.label || '').toLowerCase() })); });
     });
     return out;
   };
@@ -2180,7 +2183,7 @@ window.VT = (function(){
   // product ke saare colours/sizes ka stock 0 ho to poora product customer ko nahi dikhta (admin me dikhta rehta hai)
   VT.prodOut = p => { if(!p) return false; const arrs = (p.variantSizes || []).filter(a => a && a.length); const list = arrs.length ? [].concat.apply([], arrs) : (p.sizes || []); return list.length > 0 && list.every(z => tracked(z) && Number(z.qty) <= 0); };
   VT.photosOf = p => { const o = []; if(!p) return o; [p.photo].concat(p.gallery || []).forEach(u => { if(typeof u === 'string' && /^https:\/\/ik\.imagekit\.io\//.test(u)) o.push(u); }); return o; };
-  VT.dropStock = async p => { try{ await VT.admin('/api/admin/stock-delete', { names: [p.naam] }); await VT.pullStock(true); }catch(e){} };
+  VT.dropStock = async p => { try{ await VT.admin('/api/admin/stock-delete', { names: [vtPre(p)] }); await VT.pullStock(true); }catch(e){} };
   VT.deletePhotos = async p => { const urls = VT.photosOf(p); if(!urls.length) return { ok: true, deleted: 0, missing: 0, failed: 0 }; try{ return await VT.admin('/api/admin/imagekit-delete', { urls }); }catch(e){ return { ok: false, error: String(e && e.message || e) }; } };
   VT.delMsg = r => !r ? '' : (r.ok ? ('\nImageKit se ' + r.deleted + ' photo hat gayi' + (r.failed ? (', ' + r.failed + ' nahi hati') : '') + '.') : ('\nImageKit photos nahi hat paayi: ' + (r.error || '')));
   VT.visCols = p => { const all = getColors(p).map((c, i) => ({ c, i })); const ok = all.filter(x => !VT.colOut(p, x.i)); return ok.length ? ok : all; };
@@ -2200,7 +2203,7 @@ window.VT = (function(){
     const all = [].concat(typeof CURRENT_PRODUCTS !== 'undefined' ? CURRENT_PRODUCTS : [], typeof CURRENT_DECOR !== 'undefined' ? CURRENT_DECOR : []);
     const items = cart.map(x => {
       const pk = (typeof packOf === 'function') ? packOf(x) : 1; const qty = (x.qty || 1) * (pk || 1);
-      const p = all.find(z => z.naam === x.naam); const ci = x.colorIdx != null ? x.colorIdx : 0;
+      const p = all.find(z => vtSame(z, x)); const ci = x.colorIdx != null ? x.colorIdx : 0;
       return { product: x.naam, colour: x.color || '', ci, size: x.size || '', qty, amount: Math.round((x.price || 0) * qty), key: p ? VT.stockKey(p, ci, x.size || '') : '' };
     });
     const sig = JSON.stringify([cust.mobile, items]);
@@ -2212,7 +2215,8 @@ window.VT = (function(){
   VT.stockMsg = r => {
     const s = (r.short && r.short[0]) || null; if(!s) return r.error || 'Some items are out of stock. Please reduce the quantity.';
     const parts = String(s.key).split('|');
-    return 'Only ' + s.available + ' pcs left for ' + parts[0] + (parts[2] ? ' (size ' + parts[2].toUpperCase() + ')' : '') + '. Please reduce the quantity.';
+    let nm = parts[0]; try{ const pp = [].concat(CURRENT_PRODUCTS, CURRENT_DECOR).find(z => vtPre(z) === parts[0]); if(pp) nm = pp.naam; }catch(e){}
+    return 'Only ' + s.available + ' pcs left for ' + nm + (parts[2] ? ' (size ' + parts[2].toUpperCase() + ')' : '') + '. Please reduce the quantity.';
   };
 
   /* ---------- stock: sab visitors ke liye live ---------- */
@@ -2228,7 +2232,7 @@ window.VT = (function(){
       if(typeof CART === 'undefined' || !CART.length) return;
       const slots = {}; VT.slots().forEach(o => { slots[o.key] = o.s; });
       const all = [].concat(typeof CURRENT_PRODUCTS !== 'undefined' ? CURRENT_PRODUCTS : [], typeof CURRENT_DECOR !== 'undefined' ? CURRENT_DECOR : []);
-      const keep = CART.filter(x => { const p = all.find(z => z.naam === x.naam); if(!p) return true; const s = slots[VT.stockKey(p, x.colorIdx != null ? x.colorIdx : 0, x.size || '')]; return !(s && tracked(s) && Number(s.qty) <= 0); });
+      const keep = CART.filter(x => { const p = all.find(z => vtSame(z, x)); if(!p) return true; const s = slots[VT.stockKey(p, x.colorIdx != null ? x.colorIdx : 0, x.size || '')]; return !(s && tracked(s) && Number(s.qty) <= 0); });
       if(keep.length !== CART.length){ CART.length = 0; keep.forEach(x => CART.push(x)); cartSave(); cartRefresh(); try{ toast('Out of stock items cart se hata diye gaye.'); }catch(e){} }
     }catch(e){}
   };
@@ -2811,7 +2815,7 @@ if(window.__vtProductsReady) window.VT.onProducts();
     const prodBox=$('nmProducts');
     CURRENT_PRODUCTS.forEach((p,i)=>{const row=document.createElement('div');row.style.cssText='display:flex;gap:6px;align-items:center;margin:8px 0;flex-wrap:wrap';
       const input=document.createElement('input');input.value=p.naam;input.style.cssText='flex:1;min-width:160px;padding:9px;border:1px solid #d9d0bf;border-radius:8px';
-      const save=mkBtn('Rename',async()=>{const nv=input.value.trim();if(!nv||nv===p.naam)return;if(CURRENT_PRODUCTS.some((x,k)=>k!==i&&x.naam===nv)){alert('Is naam ka product pehle se hai.');return;}const updated=CURRENT_PRODUCTS.slice();updated[i]={...p,naam:nv};if(await persist(updated)){showNameManager();}});
+      const save=mkBtn('Rename',async()=>{const nv=input.value.trim();if(!nv||nv===p.naam)return;const updated=CURRENT_PRODUCTS.slice();updated[i]={...p,naam:nv};if(await persist(updated)){showNameManager();}});
       const delb=mkBtn('Delete',async()=>{if(!confirm('Product delete karein?\n'+p.naam))return;const updated=CURRENT_PRODUCTS.slice();updated.splice(i,1);if(await persist(updated)){showNameManager();}},'vt-danger');
       row.append(input,save,delb);prodBox.appendChild(row);
     });
@@ -2822,7 +2826,16 @@ if(window.__vtProductsReady) window.VT.onProducts();
     b.className = 'vt-btn' + (cls ? ' ' + cls : ''); b.textContent = label; b.onclick = fn; return b;
   }
 
+  // purane same-naam products: pehle ko purana stock, baaki ko apni alag stock ID
+  function fixDupes(){
+    [['fashion', CURRENT_PRODUCTS, persist], ['decor', CURRENT_DECOR, persistDecor]].forEach(([k, arr, fn]) => {
+      const seen = {}; let ch = false;
+      const out = arr.map(x => { const n = x.naam; if(!seen[n]){ seen[n] = 1; return x; } if(x.uid) return x; ch = true; return Object.assign({}, x, { uid: vtNewUid() }); });
+      if(ch) fn(out);
+    });
+  }
   function renderList(){
+    if(!window.__vtFixed){ window.__vtFixed = true; fixDupes(); }
     if(ADM_TAB === 'decor') return renderDecorList();
     const list = $('vtList'); list.textContent = '';
     if(!CURRENT_PRODUCTS.length){ list.textContent = 'Abhi koi product nahi hai.'; return; }
@@ -3022,7 +3035,7 @@ if(window.__vtProductsReady) window.VT.onProducts();
       const pending = $('fUrl').value.trim();
       if(/^https?:\/\//.test(pending) && !imgs.some(it => it.src === pending)) imgs.push({ src: pending, name: '' });
       const cn = imgs.map(it => it.name.trim());
-      const item = { naam, sizes, photo: imgs[0] ? imgs[0].src : null, gallery: imgs.slice(1).map(it => it.src), colorNames: cn.some(Boolean) ? cn : [], design: $('fDesign').value.trim() || null, sku: $('fSku').value.trim() || null, category: $('fCat').value || null, pack: null, variantSizes: imgs.map(it=>it.sizes || null) };
+      const item = { naam, uid: p ? (p.uid || undefined) : vtNewUid(), sizes, photo: imgs[0] ? imgs[0].src : null, gallery: imgs.slice(1).map(it => it.src), colorNames: cn.some(Boolean) ? cn : [], design: $('fDesign').value.trim() || null, sku: $('fSku').value.trim() || null, category: $('fCat').value || null, pack: null, variantSizes: imgs.map(it=>it.sizes || null) };
       const list = CURRENT_PRODUCTS.slice();
       if(idx >= 0) list[idx] = item; else list.unshift(item);
       if(await persist(list)) showPanel(); else btn.disabled = false;
@@ -3112,7 +3125,7 @@ if(window.__vtProductsReady) window.VT.onProducts();
       if(!price) return setMsg('Selling Price likhein (sirf number).');
       const btn = $('dSave'); btn.disabled = true; setMsg('Save ho raha hai...', true);
       const cn = imgs.map(it => it.name.trim());
-      const item = { type:'decor', naam, material: $('dMat').value.trim() || null, power: $('dPow').value.trim() || null, dimensions: $('dDim').value.trim() || null, price, mrp,
+      const item = { type:'decor', naam, uid: p ? (p.uid || undefined) : vtNewUid(), material: $('dMat').value.trim() || null, power: $('dPow').value.trim() || null, dimensions: $('dDim').value.trim() || null, price, mrp,
         photo: imgs[0] ? imgs[0].src : null, gallery: imgs.slice(1).map(it => it.src), colorNames: cn.some(Boolean) ? cn : [] };
       const list = CURRENT_DECOR.slice();
       if(idx >= 0) list[idx] = item; else list.unshift(item);
