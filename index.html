@@ -1708,7 +1708,7 @@ function getCategory(p){
 }
 function renderProducts(list){
   const dynCats = [];
-  list.forEach(p => { const c = p.category; if(c && dynCats.indexOf(c) < 0 && CATS.indexOf(c) < 0) dynCats.push(c); });
+  list.forEach(p => { const c = p.category; if(c && dynCats.indexOf(c) < 0 && ['1 Piece', '2 Piece', '3 Piece'].indexOf(c) < 0) dynCats.push(c); });
   CATS = ['1 Piece', '2 Piece', '3 Piece'].concat(dynCats);
   const bar = document.getElementById('catBar');
   const present = CATS.filter(c => list.some(p => getCategory(p) === c));
