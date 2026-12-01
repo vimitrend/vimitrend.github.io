@@ -1378,6 +1378,7 @@ function cartDraw(){
     const mob = VT.cleanMobile(mbEl ? mbEl.value : '');
     if(!mob){ if(mbEl){ mbEl.style.borderColor = '#b3423a'; mbEl.focus(); } toast('Please enter a valid 10-digit mobile number so we can confirm your order.'); return; }
     const cust = { name: (nmEl ? nmEl.value : '').replace(/[<>]/g, '').trim().slice(0, 60), mobile: mob };
+    if(!(await VT.confirmOrder(cartCount(), cartTotal()))) return;
     send.style.pointerEvents = 'none'; send.style.opacity = '.7';
     let sub = { ok:false };
     try{ sub = await VT.submitOrder(cust, CART); }catch(err){}
@@ -1386,10 +1387,15 @@ function cartDraw(){
       toast(sub.status === 409 ? VT.stockMsg(sub) : (sub.error || 'Could not place the order. Please check your details.'));
       return;
     }
+    if(sub.reused){
+      send.style.pointerEvents = ''; send.style.opacity = '';
+      toast('Ye order pehle hi bhej diya gaya hai (Order ID ' + sub.id + '). Naya order karne ke liye naye products chunein.');
+      return;
+    }
     try{
       const msg = await cartMessage(cust, sub.ok ? sub.id : '');
       const waLink = 'https://wa.me/' + WA_NUMBER + '?text=' + encodeURIComponent(msg);
-      cartRefresh(); cartClose();
+      CART.length = 0; cartSave(); cartRefresh(); cartClose();
       VT.orderDone(sub.ok ? sub.id : '', waLink, msg);
     }catch(err){
       send.style.pointerEvents = ''; send.style.opacity = '';
@@ -2390,6 +2396,24 @@ window.VT = (function(){
   };
 
   /* ---------- customer: order save hone ke baad "WhatsApp kholo" box (real tap => app seedha khulta hai) ---------- */
+  // order bhejne se pehle Yes / No
+  VT.confirmOrder = (pcs, total) => new Promise(res => {
+    const ov = document.createElement('div');
+    ov.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:rgba(40,30,20,.72);display:flex;align-items:center;justify-content:center;padding:16px';
+    const bx = document.createElement('div');
+    bx.style.cssText = 'background:#fffdf9;border-radius:16px;padding:22px 18px;max-width:360px;width:100%;font-family:Poppins,system-ui,sans-serif;color:#3b3025;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.35)';
+    const mk = (tag, css, txt) => { const e = document.createElement(tag); e.style.cssText = css; if(txt != null) e.textContent = txt; return e; };
+    bx.appendChild(mk('div', 'font-size:1.1rem;font-weight:700;margin-bottom:6px', 'Order bhejna hai?'));
+    bx.appendChild(mk('div', 'font-size:.9rem;color:#5b5044;margin-bottom:4px', pcs + ' pcs • ' + rupee(total)));
+    bx.appendChild(mk('div', 'font-size:.82rem;color:#7a7062;margin-bottom:16px;line-height:1.45', 'Yes dabane par order ek hi baar jayega. Uske baad dobara bhej nahi sakenge.'));
+    const row = mk('div', 'display:flex;gap:10px');
+    const no = mk('button', 'flex:1;padding:12px;border-radius:12px;border:1.5px solid #d9d0bf;background:#fff;color:#3b3025;font-size:.95rem;cursor:pointer;font-family:inherit', 'No');
+    const yes = mk('button', 'flex:1.4;padding:12px;border-radius:12px;border:0;background:#25d366;color:#fff;font-weight:700;font-size:.95rem;cursor:pointer;font-family:inherit', 'Yes, order bhejein');
+    no.type = yes.type = 'button';
+    const done = v => { ov.remove(); res(v); };
+    no.onclick = () => done(false); yes.onclick = () => done(true);
+    row.append(no, yes); bx.appendChild(row); ov.appendChild(bx); document.body.appendChild(ov);
+  });
   VT.orderDone = (id, link, text) => {
     const old = document.getElementById('vtDone'); if(old) old.remove();
     const ov = document.createElement('div'); ov.id = 'vtDone';
@@ -2400,10 +2424,18 @@ window.VT = (function(){
     bx.appendChild(mk('div', 'font-size:2rem;line-height:1', id ? '✅' : '📝'));
     bx.appendChild(mk('div', 'font-size:1.1rem;font-weight:700;margin:8px 0 4px', id ? 'Order received!' : 'Almost done'));
     if(id) bx.appendChild(mk('div', 'font-size:.85rem;color:#7a7062', 'Order ID: ' + id));
-    bx.appendChild(mk('div', 'font-size:.88rem;margin:12px 0 14px;line-height:1.5', 'Last step: tap the green button and press Send in WhatsApp, so we can confirm your order.'));
+    const note = mk('div', 'font-size:.88rem;margin:12px 0 14px;line-height:1.5', 'Last step: tap the green button and press Send in WhatsApp, so we can confirm your order.'); bx.appendChild(note);
     const a = mk('a', 'display:block;padding:14px;border-radius:12px;background:#25d366;color:#fff;font-weight:700;font-size:1rem;text-decoration:none', 'Open WhatsApp & Send');
     a.href = link; a.rel = 'noopener';
-    a.addEventListener('click', () => { try{ sessionStorage.setItem('vt_order_waiting_confirmation', '1'); }catch(e){} });
+    a.addEventListener('click', () => {
+      try{ sessionStorage.setItem('vt_order_waiting_confirmation', '1'); }catch(e){}
+      // ek hi baar: tap ke baad button band
+      setTimeout(() => {
+        a.removeAttribute('href'); a.style.background = '#b9c9bd'; a.style.pointerEvents = 'none'; a.style.cursor = 'default';
+        a.textContent = '✓ Order bhej diya gaya';
+        note.textContent = 'WhatsApp me Send dabana na bhulein. Order dobara bhejne ki zaroorat nahi hai.';
+      }, 400);
+    });
     bx.appendChild(a);
     const cp = mk('button', 'margin-top:10px;width:100%;padding:11px;border-radius:12px;border:1.5px solid #d9d0bf;background:#fff;color:#3b3025;font-size:.88rem;cursor:pointer;font-family:inherit', 'WhatsApp not opening? Copy message');
     cp.type = 'button';
