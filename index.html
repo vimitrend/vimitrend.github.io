@@ -693,6 +693,12 @@
   .cat-bar::-webkit-scrollbar{ display:none; }
   .cat-bar[hidden]{ display:none; }
   .cat-chip{ border:1px solid var(--accent-500); background:transparent; color:var(--ink-900); border-radius:999px; padding:8px 16px; font:inherit; font-size:.85rem; cursor:pointer; white-space:nowrap; flex:none; -webkit-tap-highlight-color:transparent; }
+  .vt-search{ display:flex; align-items:center; gap:8px; max-width:560px; margin:4px auto 14px; padding:0 12px; background:#fff; border:1.5px solid var(--accent-500); border-radius:999px; box-shadow:0 2px 10px rgba(0,0,0,.05); }
+  .vt-search[hidden]{ display:none; }
+  .vt-search input{ flex:1; min-width:0; border:0; outline:0; background:transparent; font:inherit; font-size:1rem; padding:12px 2px; color:var(--ink-900); }
+  .vt-search input::-webkit-search-cancel-button{ display:none; }
+  .vt-search button{ border:0; background:#eee6d6; color:#5b5044; width:28px; height:28px; border-radius:50%; cursor:pointer; font-size:.8rem; line-height:1; }
+  .vt-noresult{ grid-column:1/-1; text-align:center; padding:34px 16px; color:#7a7062; font-size:.98rem; line-height:1.6; }
   .cat-chip.on{ background:var(--accent-600); color:#fff; border-color:var(--accent-600); }
   .cat-chip small{ opacity:.75; margin-left:4px; }
   .cat-empty{ text-align:center; padding:30px 14px; color:var(--ink-600); grid-column:1/-1; }
@@ -740,6 +746,7 @@
   <div class="rule"></div>
 </section>
 
+<div class="vt-search" id="vtSearchBox" hidden><span class="vt-search-ic" aria-hidden="true">🔍</span><input id="vtSearch" type="search" inputmode="search" enterkeyhint="search" placeholder="Product ka naam ya design number dhundhein..." autocomplete="off" aria-label="Product search"><button id="vtSearchX" type="button" aria-label="Search saaf karein" hidden>✕</button></div>
 <div class="cat-bar" id="catBar" hidden=""></div>
 <div class="share-row"><button type="button" id="shPhotos">📤 Share Images</button></div>
 <div class="grid" id="productGrid"></div>
@@ -1725,7 +1732,17 @@ function vtCatList(){
   extra.concat((typeof CURRENT_PRODUCTS !== 'undefined' ? CURRENT_PRODUCTS : []).map(getCategory)).forEach(c => { if(c && out.indexOf(c) < 0) out.push(c); });
   return out;
 }
-function renderProducts(list){
+let SEARCH_Q = '', LAST_FULL = [];
+function vtMatch(p, q){
+  const toks = q.toLowerCase().split(/\s+/).filter(Boolean); if(!toks.length) return true;
+  const hay = [p.naam, p.design, p.sku, getCategory(p), (p.colorNames || []).join(' ')].join(' ').toLowerCase();
+  const compact = hay.replace(/[^a-z0-9\u0900-\u097f]/g, '');
+  return toks.every(t => hay.indexOf(t) >= 0 || compact.indexOf(t.replace(/[^a-z0-9\u0900-\u097f]/g, '')) >= 0 && t.replace(/[^a-z0-9]/g, '').length > 0);
+}
+function renderProducts(fullList){
+  LAST_FULL = fullList;
+  const sb = document.getElementById('vtSearchBox'); if(sb) sb.hidden = !fullList.length;
+  const list = (SEARCH_Q.trim() ? fullList.filter(p => vtMatch(p, SEARCH_Q)) : fullList);
   const seenC = []; list.forEach(p => { const c = getCategory(p); if(c && seenC.indexOf(c) < 0) seenC.push(c); });
   const prefC = ['1 Piece', '2 Piece', '3 Piece'];
   CATS = vtSortCats(prefC.filter(c => seenC.indexOf(c) >= 0).concat(seenC.filter(c => prefC.indexOf(c) < 0)));
@@ -1738,18 +1755,30 @@ function renderProducts(list){
     bar.hidden = false;
     const allBtn=document.createElement('button'); allBtn.type='button'; allBtn.className='cat-chip'+(!ACTIVE_CAT?' on':'');
     allBtn.append('All'); const allCount=document.createElement('small'); allCount.textContent='('+list.length+')'; allBtn.appendChild(allCount);
-    allBtn.onclick=()=>{ ACTIVE_CAT=''; renderProducts(list); };
+    allBtn.onclick=()=>{ ACTIVE_CAT=''; renderProducts(fullList); };
     bar.appendChild(allBtn);
     present.forEach(c => {
       const b = document.createElement('button'); b.type='button'; b.className='cat-chip'+(ACTIVE_CAT===c?' on':'');
       b.append(c); const sm=document.createElement('small'); sm.textContent='('+list.filter(p=>getCategory(p)===c).length+')'; b.appendChild(sm);
-      b.onclick=()=>{ ACTIVE_CAT=c; renderProducts(list); setTimeout(()=>{const on=bar.querySelector('.cat-chip.on');if(on)on.scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'});},50); };
+      b.onclick=()=>{ ACTIVE_CAT=c; renderProducts(fullList); setTimeout(()=>{const on=bar.querySelector('.cat-chip.on');if(on)on.scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'});},50); };
       bar.appendChild(b);
       if(c===prevActiveKey)setTimeout(()=>b.scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'}),80);
     });
   } else bar.hidden=true;
   drawProducts(ACTIVE_CAT ? list.filter(p=>getCategory(p)===ACTIVE_CAT) : list);
+  if(!list.length && fullList.length){
+    const d = document.createElement('div'); d.className = 'vt-noresult';
+    d.textContent = '"' + SEARCH_Q.trim() + '" ke liye koi product nahi mila. Doosra naam ya design number try karein.'; grid.appendChild(d);
+  }
 }
+(function(){
+  const inp = document.getElementById('vtSearch'), x = document.getElementById('vtSearchX'); if(!inp) return;
+  let t = null;
+  const go = () => { SEARCH_Q = inp.value; x.hidden = !inp.value; renderProducts(LAST_FULL); };
+  inp.addEventListener('input', () => { x.hidden = !inp.value; clearTimeout(t); t = setTimeout(go, 150); });
+  inp.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); inp.blur(); } });
+  x.addEventListener('click', () => { inp.value = ''; go(); inp.focus(); });
+})();
 function showSkeleton(n){
   grid.innerHTML = Array(n || 4).fill(0).map(() =>
     `<div class="skel-card"><div class="skel-photo"></div><div class="skel-line"></div><div class="skel-line short"></div></div>`
