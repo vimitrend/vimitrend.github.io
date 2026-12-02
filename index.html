@@ -1712,6 +1712,13 @@ function getCategory(p){
   return (!strict || known) ? auto : '';   // delete ki hui category naam se wapas na aaye
 }
 // sab categories ki list (admin ke liye): jo extra bani + jo products me hain
+// category ka kram (admin ne jo set kiya): products ki catRank se
+function vtSortCats(arr){
+  const m = {};
+  (typeof CURRENT_PRODUCTS !== 'undefined' ? CURRENT_PRODUCTS : []).forEach(p => { const c = getCategory(p); if(c && typeof p.catRank === 'number' && (m[c] == null || p.catRank < m[c])) m[c] = p.catRank; });
+  const idx = {}; arr.forEach((c, i) => { idx[c] = i; });
+  return arr.slice().sort((a, b) => ((m[a] != null ? m[a] : 1e6) - (m[b] != null ? m[b] : 1e6)) || (idx[a] - idx[b]));
+}
 function vtCatList(){
   let extra = []; try{ extra = JSON.parse(localStorage.getItem('vt_extra_cats') || '[]'); }catch(e){}
   const out = [];
@@ -1721,7 +1728,7 @@ function vtCatList(){
 function renderProducts(list){
   const seenC = []; list.forEach(p => { const c = getCategory(p); if(c && seenC.indexOf(c) < 0) seenC.push(c); });
   const prefC = ['1 Piece', '2 Piece', '3 Piece'];
-  CATS = prefC.filter(c => seenC.indexOf(c) >= 0).concat(seenC.filter(c => prefC.indexOf(c) < 0));
+  CATS = vtSortCats(prefC.filter(c => seenC.indexOf(c) >= 0).concat(seenC.filter(c => prefC.indexOf(c) < 0)));
   const bar = document.getElementById('catBar');
   const present = CATS.filter(c => list.some(p => getCategory(p) === c));
   if(ACTIVE_CAT && !present.includes(ACTIVE_CAT)) ACTIVE_CAT = '';
@@ -2868,10 +2875,12 @@ if(window.__vtProductsReady) window.VT.onProducts();
     root.innerHTML = `<div class="vt-box"><div class="vt-head"><h2>Category aur Product Name Manage</h2><button class="vt-btn" id="nmBack">← Admin</button></div>
       <div style="position:sticky;top:0;z-index:5;background:#fffdf9;padding:8px 0;margin-bottom:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
         <button class="vt-btn vt-primary" id="nmSaveAll" style="font-weight:700">💾 Save Changes</button><span id="nmState" style="font-size:.82rem;color:#7a7062">Koi badlav nahi</span></div>
-      <div style="padding:12px;border:1px solid #d9d0bf;border-radius:10px;margin-bottom:14px"><b>Category List</b><div id="nmCats"></div><div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap"><input id="nmNewCat" placeholder="Nayi category ka naam (jaise 1 Piece)" style="flex:1;min-width:150px;padding:9px;border:1px solid #d9d0bf;border-radius:8px"><button class="vt-btn vt-primary" id="nmAddCat">+ Category Add</button></div><div class="vt-hint">Naam badal kar upar <b>Save Changes</b> dabayein. Category naam badalne par Fashion products ki category bhi update hogi.</div></div>
+      <div style="padding:12px;border:1px solid #d9d0bf;border-radius:10px;margin-bottom:14px"><b>Category List</b><div id="nmCats"></div><div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap"><input id="nmNewCat" placeholder="Nayi category ka naam (jaise 1 Piece)" style="flex:1;min-width:150px;padding:9px;border:1px solid #d9d0bf;border-radius:8px"><button class="vt-btn vt-primary" id="nmAddCat">+ Category Add</button></div><div class="vt-hint">Kram badalne ke liye <b>☰</b> ko pakad kar khinchein, ya <b>↑ ↓</b> dabayein (website par chips isi kram me dikhenge). Phir upar <b>Save Changes</b> dabayein. Category naam badalne par Fashion products ki category bhi update hogi.</div></div>
       <div style="padding:12px;border:1px solid #d9d0bf;border-radius:10px"><b>Product Name List (Fashion)</b><div id="nmProducts"></div><div class="vt-hint">Naam badlein ya har product ke saamne category chunein, phir ek baar <b>Save Changes</b> dabayein.</div></div></div>`;
     const catIn = [], prodIn = [], selIn = [];
-    const dirty = () => catIn.filter(x => x.el.value.trim() !== x.orig).length + prodIn.filter(x => x.el.value.trim() !== x.orig).length + selIn.filter(x => x.el.value !== x.orig).length;
+    const curOrder = () => [...$('nmCats').children].map(r => r._e).filter(Boolean);
+    let initOrder = '';
+    const dirty = () => (curOrder().map(x => x.orig).join('\u0001') !== initOrder ? 1 : 0) + catIn.filter(x => x.el.value.trim() !== x.orig).length + prodIn.filter(x => x.el.value.trim() !== x.orig).length + selIn.filter(x => x.el.value !== x.orig).length;
     const paint = () => {
       const n = dirty();
       catIn.concat(prodIn).forEach(x => { x.el.style.borderColor = x.el.value.trim() !== x.orig ? '#bd9450' : '#d9d0bf'; x.el.style.background = x.el.value.trim() !== x.orig ? '#fff8e8' : ''; });
@@ -2892,8 +2901,19 @@ if(window.__vtProductsReady) window.VT.onProducts();
       const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:6px;align-items:center;margin:8px 0;flex-wrap:wrap';
       const input = mkIn(c, 120); catIn.push({ orig: c, el: input });
       const delb = mkBtn('Delete', async () => { if(!confirm('Category "' + c + '" delete karein? Is category ke products delete nahi honge, sirf unki category hat jayegi (wo sirf "All" me dikhenge).')) return; const arr = customCats().filter(x => x !== c); localStorage.setItem('vt_extra_cats', JSON.stringify(arr)); const updated = mat(CURRENT_PRODUCTS).map(p => p.category === c ? { ...p, category: '' } : p); if(await persist(updated)){ ACTIVE_CAT = ''; showNameManager(); } }, 'vt-danger');
-      row.append(input, delb); catBox.appendChild(row);
+      const e = catIn[catIn.length - 1]; row._e = e;
+      const hb = (txt, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = txt; b.style.cssText = 'width:38px;height:38px;border:1px solid #d9d0bf;border-radius:8px;background:#fff;font-size:1rem;cursor:pointer;padding:0'; b.onclick = fn; return b; };
+      const handle = document.createElement('span'); handle.textContent = '☰'; handle.title = 'Pakad kar upar/neeche khinchein';
+      handle.style.cssText = 'width:38px;height:38px;display:inline-flex;align-items:center;justify-content:center;border:1px dashed #bd9450;border-radius:8px;cursor:grab;touch-action:none;user-select:none;color:#8a6a2c;font-size:1.1rem';
+      handle.addEventListener('pointerdown', ev => {
+        ev.preventDefault(); row.style.opacity = '.65'; row.style.background = '#fff8e8';
+        const mv = m => { const y = m.clientY; for(const o of [...catBox.children]){ if(o === row) continue; const r = o.getBoundingClientRect(); if(y > r.top && y < r.bottom){ if(y < r.top + r.height / 2) catBox.insertBefore(row, o); else catBox.insertBefore(row, o.nextSibling); break; } } paint(); };
+        const up = () => { document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up); row.style.opacity = ''; row.style.background = ''; paint(); };
+        document.addEventListener('pointermove', mv); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
+      });
+      row.append(handle, hb('↑', () => { const p = row.previousElementSibling; if(p){ catBox.insertBefore(row, p); paint(); } }), hb('↓', () => { const n = row.nextElementSibling; if(n){ catBox.insertBefore(n, row); paint(); } }), input, delb); catBox.appendChild(row);
     });
+    initOrder = curOrder().map(x => x.orig).join('\u0001');
     const prodBox = $('nmProducts');
     CURRENT_PRODUCTS.forEach((p, i) => {
       const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:6px;align-items:center;margin:8px 0;flex-wrap:wrap';
@@ -2925,7 +2945,10 @@ if(window.__vtProductsReady) window.VT.onProducts();
       const names = {}; prodIn.forEach(x => { const nv = x.el.value.trim(); if(nv !== x.orig) names[x.i] = nv; });
       const assign = {}; selIn.forEach(x => { if(x.el.value !== x.orig) assign[x.i] = x.el.value; });
       const updated = mat(CURRENT_PRODUCTS).map((p, i) => { let q = p; if(p.category && catMap[p.category]) q = { ...q, category: catMap[p.category] }; if(assign[i] != null) q = { ...q, category: catMap[assign[i]] || assign[i] }; if(names[i] != null) q = { ...q, naam: names[i] }; return q; });
-      const ok = await persist(updated);
+      const finalOrder = curOrder().map(x => x.el.value.trim());
+      localStorage.setItem('vt_extra_cats', JSON.stringify(finalOrder));
+      const ranked = updated.map(q => { const r = q.category ? finalOrder.indexOf(q.category) : -1; if(r >= 0) return { ...q, catRank: r }; const { catRank, ...rest } = q; return rest; });
+      const ok = await persist(ranked);
       btn.disabled = false; btn.textContent = '💾 Save Changes';
       if(ok){ ACTIVE_CAT = ''; showNameManager(); const st = $('nmState'); if(st){ st.textContent = '✅ Sab badlav save ho gaye. Website par live karne ke liye Save & Publish karein.'; st.style.color = '#2f6b3a'; } }
     };
