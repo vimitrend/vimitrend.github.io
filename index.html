@@ -4981,7 +4981,7 @@ footer{border-top:1px solid var(--line);}
   };
   const FONTS = { poppins:["Poppins",'Poppins, sans-serif'], playfair:["Playfair Display",'"Playfair Display", Georgia, serif'], cormorant:["Cormorant Garamond",'"Cormorant Garamond", Georgia, serif'] };
   const RAD = { sharp:[2,4], soft:[10,999], round:[18,999] };
-  const DEF = { preset:'gold', accent:'', font:'playfair', corner:'soft', cardStyle:'elevated', annOn:false, ann:'Free delivery on bulk orders • Order directly on WhatsApp', trust:true };
+  const DEF = { preset:'gold', accent:'', font:'playfair', corner:'soft', cardStyle:'elevated', annOn:false, ann:'Free delivery on bulk orders • Order directly on WhatsApp', trust:false };
   const cur = () => Object.assign({}, DEF, (typeof SITE_CFG!=='undefined' && SITE_CFG.design) || {});
 
   function applyDesign(d){
@@ -5051,6 +5051,407 @@ footer{border-top:1px solid var(--line);}
     raf = 0; const s = document.getElementById('vtSettings');
     if(s && !document.getElementById('vtDesign')){ const b = document.createElement('button'); b.className = 'vt-btn vt-primary'; b.id = 'vtDesign'; b.type = 'button'; b.textContent = '🎨 Website Design'; b.onclick = openDesigner; s.insertAdjacentElement('beforebegin', b); }
   }); }).observe(document.body, { childList:true, subtree:true });
+})();
+</script>
+
+<!-- ===== VIMI PRO V2: brand-style storefront, smart price search, My Orders ===== -->
+<style id="vt-v2-css">
+:root{--ink:#14110d;--muted:#6f675a;}
+body{background:#fff;color:var(--ink);}
+.topbar{background:var(--ink);color:#e9e2d3;border:0;font-size:.72rem;padding:7px 14px;}
+.topbar a{color:#e9e2d3;}
+#vtNav{position:sticky;top:0;z-index:900;display:flex;align-items:center;gap:14px;padding:10px 16px;background:rgba(255,255,255,.92);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line);}
+#vtNav .lg{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.06em;font-size:.95rem;text-transform:uppercase;white-space:nowrap;}
+#vtNav .lg img{width:34px;height:34px;border-radius:50%;object-fit:cover;border:1.5px solid var(--accent-500);}
+#vtNav nav{margin-left:auto;display:flex;align-items:center;gap:6px;}
+#vtNav nav a,#vtNav nav button{background:none;border:0;font:500 .8rem Poppins,sans-serif;color:var(--ink);padding:8px 10px;border-radius:8px;cursor:pointer;letter-spacing:.03em;position:relative;white-space:nowrap;}
+#vtNav nav a:hover,#vtNav nav button:hover{background:var(--panel-bg);}
+#vtNav .bd{position:absolute;top:2px;right:0;min-width:17px;height:17px;border-radius:9px;background:var(--accent-600);color:#fff;font-size:.65rem;line-height:17px;text-align:center;padding:0 4px;}
+#vtNav .bd:empty,#vtNav .bd[data-n="0"]{display:none;}
+@media(max-width:560px){#vtNav .hide-m{display:none;}#vtNav{padding:8px 12px;gap:6px;}#vtNav .lg{font-size:.82rem;}}
+.hero{padding:64px 20px 48px;background:linear-gradient(180deg,var(--panel-bg),#fff);}
+.hero::before,.hero::after{display:none;}
+.hero h1{font-size:clamp(2.1rem,7vw,3.6rem);font-weight:700;letter-spacing:-.02em;line-height:1.08;}
+.hero .tag{letter-spacing:.38em;text-transform:uppercase;}
+.hero p.lede{font-size:1.05rem;max-width:42ch;}
+.section-head h2,#catalogTitle{font-size:clamp(1.4rem,4vw,2rem);font-weight:700;letter-spacing:-.01em;}
+.biz-tile{border:1px solid var(--line)!important;border-radius:var(--vt-r)!important;background:#fff;transition:all .25s;}
+.biz-tile:hover{border-color:var(--ink)!important;box-shadow:0 12px 28px -14px rgba(0,0,0,.3);}
+.biz-tile.on{background:var(--ink)!important;border-color:var(--ink)!important;}
+.vt-search{max-width:680px;border:1px solid var(--ink);border-radius:var(--vt-r-btn,10px);box-shadow:none;margin:6px auto 8px;}
+#vtPriceChips{display:flex;gap:8px;overflow-x:auto;justify-content:center;flex-wrap:wrap;max-width:680px;margin:0 auto 8px;padding:0 12px;}
+#vtPriceChips button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 14px;font:500 .78rem Poppins,sans-serif;cursor:pointer;white-space:nowrap;color:var(--ink);}
+#vtPriceChips button:hover,#vtPriceChips button.on{background:var(--ink);color:#fff;border-color:var(--ink);}
+#vtPriceHint{text-align:center;font-size:.8rem;color:var(--muted);min-height:18px;margin-bottom:6px;}
+.cat-chip{border-radius:999px;}
+.cat-chip.on{background:var(--ink)!important;border-color:var(--ink)!important;}
+.grid{grid-template-columns:repeat(2,1fr);gap:18px 10px;padding:18px 12px 24px;}
+@media(min-width:720px){.grid{grid-template-columns:repeat(3,1fr);gap:28px 18px;}}
+@media(min-width:1040px){.grid{grid-template-columns:repeat(4,1fr);gap:32px 22px;}}
+.card{background:transparent;}
+.card:hover{transform:translateY(-2px);}
+.card .info{padding:12px 4px 4px;gap:7px;}
+.card .info h3{font-size:.86rem;font-weight:500;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+.card .info .price{font-size:1.02rem;}
+.order-btn{background:var(--ink)!important;color:#fff!important;border:0;justify-content:center;padding:11px 14px;font-size:.78rem;text-transform:uppercase;letter-spacing:.08em;box-shadow:none;}
+.order-btn:hover{background:var(--accent-600)!important;}
+.order-btn svg{fill:currentColor;}
+.add-btn{background:var(--ink);box-shadow:none;}
+.cart-bar{background:rgba(20,17,13,.94)!important;color:#fff;}
+.cart-bar .cb-go{background:#fff!important;color:var(--ink)!important;box-shadow:none;}
+.strip{background:var(--panel-bg);}
+footer{background:var(--ink);color:#d8d0bf;border-top:0;}
+footer h3,footer .sub{color:#fff;}
+footer a{color:#e9e2d3;}
+#vtMy{position:fixed;inset:0;z-index:2147481000;background:rgba(20,17,13,.55);display:flex;align-items:flex-end;justify-content:center;font-family:Poppins,system-ui,sans-serif;}
+#vtMy .bx{background:#fff;width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:22px 22px 0 0;padding:16px 16px 28px;color:var(--ink);}
+@media(min-width:720px){#vtMy{align-items:center;}#vtMy .bx{border-radius:18px;}}
+#vtMy .hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;position:sticky;top:-16px;background:#fff;padding:8px 0;z-index:2;}
+#vtMy h2{margin:0;font-size:1.15rem;}
+#vtMy .x{border:0;background:var(--panel-bg);width:34px;height:34px;border-radius:50%;cursor:pointer;font-size:1rem;}
+#vtMy .od{border:1px solid var(--line);border-radius:14px;padding:12px;margin:12px 0;}
+#vtMy .oh{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:.8rem;color:var(--muted);}
+#vtMy .oh b{color:var(--ink);font-size:.9rem;}
+#vtMy .st{background:#e6f5ec;color:#157a45;font-weight:600;font-size:.72rem;padding:4px 10px;border-radius:999px;}
+#vtMy .it{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line);margin-top:10px;}
+#vtMy .it img,#vtMy .it .ph{width:54px;height:70px;border-radius:8px;object-fit:cover;flex:none;background:var(--panel-bg);}
+#vtMy .it div{font-size:.8rem;line-height:1.5;min-width:0;} #vtMy .it b{display:block;font-size:.84rem;}
+#vtMy .ft{display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:10px;margin-top:4px;font-weight:700;}
+#vtMy .rb{border:1px solid var(--ink);background:#fff;border-radius:999px;padding:8px 16px;font:600 .76rem Poppins,sans-serif;cursor:pointer;}
+#vtMy .rb:hover{background:var(--ink);color:#fff;}
+#vtMy .em{text-align:center;color:var(--muted);padding:34px 10px;font-size:.9rem;line-height:1.7;}
+#vtMy .fl{display:flex;gap:8px;margin:8px 0;} #vtMy .fl input{flex:1;padding:10px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:.86rem;}
+</style>
+<script>
+(function(){
+  /* ---------- A) Price-aware smart search ---------- */
+  const num = v => { const n = parseInt(String(v).replace(/[^\d]/g,''),10); return isNaN(n) ? 0 : n; };
+  function minRate(p){
+    let r = [];
+    (p.sizes||[]).forEach(s => r.push(num(s.price)));
+    (p.variantSizes||[]).forEach(a => (a||[]).forEach(s => r.push(num(s.price))));
+    r.push(num(p.price)); r = r.filter(x => x > 0); return r.length ? Math.min.apply(null, r) : 0;
+  }
+  function parsePrice(q){
+    let s = ' ' + String(q||'').toLowerCase().replace(/₹|rs\.?|rupees?|rupaye|rupay/g,' ').replace(/,/g,'') + ' ', m, lo = 0, hi = Infinity, hit = false;
+    if((m = s.match(/(\d{2,5})\s*(?:-|to|se|and|aur)\s*(\d{2,5})/))){ const a = +m[1], b = +m[2]; lo = Math.min(a,b); hi = Math.max(a,b); hit = true; s = s.replace(m[0],' '); }
+    else if((m = s.match(/(?:above|over|more than|greater than|min|minimum|>=?)\s*(\d{2,5})/) || s.match(/(\d{2,5})\s*(?:se upar|se zyada|se jyada|ke upar|upar|plus|\+|se jyada|se aage)/))){ lo = +m[1]; hit = true; s = s.replace(m[0],' '); }
+    else if((m = s.match(/(?:under|below|upto|up to|less than|within|max|maximum|<=?)\s*(\d{2,5})/) || s.match(/(\d{2,5})\s*(?:se kam|se neeche|se niche|tak|ke andar|andar|ke niche|ke neeche|under|below|or less)/))){ hi = +m[1]; hit = true; s = s.replace(m[0],' '); }
+    return { hit, lo, hi, rest: s.replace(/\s+/g,' ').trim() };
+  }
+  const _vm = vtMatch;
+  vtMatch = function(p, q){
+    const t = String(q||'').trim(); if(!t) return true;
+    const pr = parsePrice(t), r = minRate(p);
+    if(pr.hit){ if(!r || r < pr.lo || r > pr.hi) return false; return pr.rest ? _vm(p, pr.rest) : true; }
+    if(/^\d{3,4}$/.test(t)){ if(_vm(p, t)) return true; const n = +t; return r >= n - 100 && r <= n; }
+    return _vm(p, t);
+  };
+  function hint(){
+    const inp = document.getElementById('vtSearch'), h = document.getElementById('vtPriceHint'); if(!inp || !h) return;
+    const t = inp.value.trim(), pr = parsePrice(t); let m = '';
+    if(pr.hit) m = pr.hi < Infinity && pr.lo ? 'Showing rates ₹'+pr.lo+' – ₹'+pr.hi : pr.hi < Infinity ? 'Showing rates under ₹'+pr.hi : 'Showing rates above ₹'+pr.lo;
+    else if(/^\d{3,4}$/.test(t)) m = 'Showing designs matching “'+t+'” and rates ₹'+(+t-100)+' – ₹'+t;
+    h.textContent = m;
+    document.querySelectorAll('#vtPriceChips button').forEach(b => b.classList.toggle('on', b.dataset.q === t));
+  }
+  function mountSearchUI(){
+    const sb = document.getElementById('vtSearchBox'); if(!sb || document.getElementById('vtPriceChips')) return;
+    const inp = document.getElementById('vtSearch'); if(inp) inp.placeholder = 'Search kurti, design no. ya price — jaise “under 500”';
+    const c = document.createElement('div'); c.id = 'vtPriceChips';
+    [['Under ₹400','under 400'],['Under ₹500','under 500'],['Under ₹600','under 600'],['Under ₹800','under 800'],['₹800 & above','above 800']].forEach(([l,q]) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.q = q; b.textContent = l; b.onclick = () => { inp.value = (inp.value.trim() === q) ? '' : q; inp.dispatchEvent(new Event('input')); }; c.appendChild(b); });
+    const h = document.createElement('div'); h.id = 'vtPriceHint';
+    sb.insertAdjacentElement('afterend', c); c.insertAdjacentElement('afterend', h);
+    if(inp){ inp.addEventListener('input', hint); }
+    const upd = () => { c.hidden = h.hidden = sb.hidden; }; upd(); new MutationObserver(upd).observe(sb, { attributes:true, attributeFilter:['hidden'] });
+  }
+
+  /* ---------- B) My Orders (customer ke phone me save) ---------- */
+  const OK = 'vt_my_orders';
+  const load = () => { try{ const a = JSON.parse(localStorage.getItem(OK) || '[]'); return Array.isArray(a) ? a : []; }catch(e){ return []; } };
+  const store = a => { try{ localStorage.setItem(OK, JSON.stringify(a.slice(0, 40))); }catch(e){} badge(); };
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+  function badge(){ const n = load().length; const b = document.getElementById('vtNavOrdBd'); if(b){ b.textContent = n || ''; b.dataset.n = n; } }
+  const _so = VT.submitOrder;
+  VT.submitOrder = async function(c, cart){
+    let snap = []; try{ snap = JSON.parse(JSON.stringify(cart)); }catch(e){}
+    const r = await _so.call(VT, c, cart);
+    if(r && !r.reused && (r.ok || [400,409,429].indexOf(r.status) < 0) && snap.length){
+      const a = load(); a.unshift({ id: r.id || ('WA' + Date.now().toString(36).toUpperCase()), ts: Date.now(), name: c.name || '', mobile: c.mobile || '', items: snap.map(x => Object.assign({}, x, { photo: /^https?:/.test(x.photo||'') ? x.photo : null })) }); store(a);
+    }
+    return r;
+  };
+  function openOrders(){
+    if(document.getElementById('vtMy')) return;
+    const ov = document.createElement('div'); ov.id = 'vtMy';
+    const draw = () => {
+      const list = load(); let h = '<div class="bx"><div class="hd"><h2>📦 My Orders</h2><button class="x" type="button" aria-label="Close">✕</button></div>';
+      if(!list.length) h += '<div class="em">Abhi tak is phone se koi order nahi hua.<br>Order karne ke baad yahin aapka order dikhega.</div>';
+      list.forEach((o, i) => {
+        let pcs = 0, tot = 0;
+        const its = o.items.map(x => { const q = (x.qty||1) * (x.pack > 1 ? x.pack : 1), amt = q * (x.price||0); pcs += q; tot += amt;
+          return '<div class="it">' + (x.photo ? '<img src="'+esc(x.photo)+'" alt="" loading="lazy">' : '<div class="ph"></div>') + '<div><b>'+esc(x.naam)+'</b>'+esc([x.color ? 'Colour: '+x.color : '', x.size ? 'Size '+x.size : '', x.design ? 'Design '+x.design : ''].filter(Boolean).join(' • '))+'<br>'+q+' pcs × ₹'+Number(x.price||0).toLocaleString('en-IN')+' = <b style="display:inline">₹'+amt.toLocaleString('en-IN')+'</b></div></div>'; }).join('');
+        h += '<div class="od"><div class="oh"><span>Order <b>#'+esc(o.id)+'</b><br>'+new Date(o.ts).toLocaleString('en-IN',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'})+'</span><span class="st">✓ Order sent</span></div>'+its+'<div class="ft"><span>'+pcs+' pcs • ₹'+tot.toLocaleString('en-IN')+'</span><button type="button" class="rb" data-re="'+i+'">Order again</button></div></div>';
+      });
+      if(list.length) h += '<p style="font-size:.74rem;color:var(--muted);text-align:center;margin:6px 0 0">Order ki confirmation aur delivery update aapko WhatsApp par milega.</p>';
+      ov.innerHTML = h + '</div>';
+    };
+    draw(); document.body.appendChild(ov);
+    ov.addEventListener('click', e => {
+      if(e.target === ov || e.target.closest('.x')){ ov.remove(); return; }
+      const b = e.target.closest('[data-re]'); if(!b) return;
+      const o = load()[+b.dataset.re]; if(!o) return;
+      o.items.forEach(x => cartAdd({ naam:x.naam, uid:x.uid, kind:x.kind, color:x.color, size:x.size, price:x.price, design:x.design, sku:x.sku, pack:x.pack, photo:x.photo, colorIdx:x.colorIdx }, x.qty));
+      ov.remove(); try{ toast('Items order list me add ho gaye. Stock ke hisaab se quantity adjust ho sakti hai.'); cartOpen(); }catch(e2){}
+    });
+  }
+  window.vtOpenOrders = openOrders;
+
+  /* ---------- C) Sticky brand navigation ---------- */
+  function mountNav(){
+    if(document.getElementById('vtNav')) return;
+    const n = document.createElement('header'); n.id = 'vtNav';
+    const name = (typeof SITE_CFG !== 'undefined' && SITE_CFG.shopName) || 'Vimi Trend';
+    n.innerHTML = '<a class="lg" href="#top"><img src="'+esc(typeof LOGO_SRC !== 'undefined' ? LOGO_SRC : 'logo.jpg')+'" alt="" onerror="this.style.display=\'none\'"><span class="site-shop-name">'+esc(name)+'</span></a>'
+      + '<nav><a class="hide-m" href="#products">Shop</a><button type="button" id="vtNavOrd">📦 My Orders<span class="bd" id="vtNavOrdBd"></span></button><button type="button" id="vtNavCart" aria-label="Order list">🛍<span class="bd" id="vtNavCartBd"></span></button></nav>';
+    const ref = document.querySelector('.topbar'); (ref || document.body.firstChild).insertAdjacentElement(ref ? 'afterend' : 'beforebegin', n);
+    document.getElementById('vtNavOrd').onclick = openOrders;
+    document.getElementById('vtNavCart').onclick = () => { try{ if(CART.length) cartOpen(); else toast('Aapki order list abhi khali hai.'); }catch(e){} };
+    badge(); cartBadge();
+  }
+  function cartBadge(){ const b = document.getElementById('vtNavCartBd'); if(!b) return; const c = (typeof CART !== 'undefined') ? CART.reduce((a, x) => a + x.qty, 0) : 0; b.textContent = c || ''; b.dataset.n = c; }
+  const _cr = cartRefresh; cartRefresh = function(){ const r = _cr.apply(this, arguments); cartBadge(); return r; };
+  const _od = VT.orderDone; if(_od) VT.orderDone = function(){ const r = _od.apply(this, arguments); badge(); return r; };
+
+  const boot = () => { mountNav(); mountSearchUI(); };
+  boot(); if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  setTimeout(boot, 800);
+})();
+</script>
+
+<!-- ===== VIMI PRO V3: stock badges, wishlist, category tiles, sort, brand sections ===== -->
+<style id="vt-v3-css">
+@keyframes vtIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.card{animation:vtIn .5s ease both;}
+@media(prefers-reduced-motion:reduce){.card{animation:none}}
+.card .photo{background:var(--panel-bg);}
+.vt-stk{position:absolute;left:8px;top:8px;z-index:3;background:#b3261e;color:#fff;font-size:.68rem;font-weight:600;letter-spacing:.03em;padding:4px 9px;border-radius:999px;box-shadow:0 4px 10px -4px rgba(0,0,0,.4);pointer-events:none;}
+.vt-heart{position:absolute;right:8px;top:8px;z-index:4;width:34px;height:34px;border-radius:50%;border:0;background:rgba(255,255,255,.92);box-shadow:0 4px 12px -4px rgba(0,0,0,.35);cursor:pointer;font-size:1.05rem;line-height:1;color:#555;display:flex;align-items:center;justify-content:center;transition:transform .15s;}
+.vt-heart:active{transform:scale(.88);} .vt-heart.on{color:#d6246e;}
+#catBar{display:none!important;}
+#vtCats{display:flex;gap:16px;overflow-x:auto;justify-content:flex-start;padding:6px 16px 14px;max-width:1100px;margin:0 auto;scrollbar-width:none;}
+#vtCats::-webkit-scrollbar{display:none;}
+@media(min-width:700px){#vtCats{justify-content:center;}}
+#vtCats button{flex:none;background:none;border:0;cursor:pointer;font:500 .76rem Poppins,sans-serif;color:var(--ink);display:flex;flex-direction:column;align-items:center;gap:7px;width:84px;}
+#vtCats i{width:68px;height:68px;border-radius:50%;background:var(--panel-bg);border:1.5px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:1.7rem;font-style:normal;transition:all .2s;}
+#vtCats button:hover i{border-color:var(--accent-500);transform:translateY(-2px);}
+#vtCats button.on i{background:var(--ink);border-color:var(--ink);filter:none;}
+#vtCats button.on{font-weight:700;} #vtCats small{color:var(--muted);font-size:.68rem;}
+#vtSortRow{display:flex;justify-content:space-between;align-items:center;max-width:1100px;margin:0 auto;padding:4px 14px 0;font-size:.8rem;color:var(--muted);}
+#vtSortRow select{border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 14px;font:500 .8rem Poppins,sans-serif;color:var(--ink);}
+#vtInfo{background:var(--panel-bg);margin-top:36px;padding:44px 16px 20px;}
+#vtInfo .in{max-width:1100px;margin:0 auto;}
+#vtInfo h2{text-align:center;font-size:clamp(1.3rem,4vw,1.8rem);font-weight:700;margin:0 0 6px;letter-spacing:-.01em;}
+#vtInfo p.sb{text-align:center;color:var(--muted);font-size:.88rem;margin:0 0 24px;}
+#vtInfo .g3{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-bottom:38px;}
+#vtInfo .st{background:#fff;border:1px solid var(--line);border-radius:var(--vt-r,12px);padding:20px 18px;}
+#vtInfo .st .n{width:34px;height:34px;border-radius:50%;background:var(--ink);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.9rem;margin-bottom:12px;}
+#vtInfo .st b{display:block;margin-bottom:4px;font-size:.95rem;} #vtInfo .st span{font-size:.82rem;color:var(--muted);line-height:1.55;}
+#vtWh{background:var(--ink);color:#fff;border-radius:calc(var(--vt-r,12px) + 6px);padding:34px 22px;text-align:center;margin-bottom:38px;}
+#vtWh h2{color:#fff;} #vtWh p{color:#d8d0bf;font-size:.9rem;max-width:52ch;margin:0 auto 18px;line-height:1.6;}
+#vtWh a{display:inline-block;background:#fff;color:var(--ink);font-weight:700;font-size:.82rem;letter-spacing:.06em;text-transform:uppercase;padding:13px 26px;border-radius:var(--vt-r-btn,999px);}
+#vtFaq details{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:10px;}
+#vtFaq summary{cursor:pointer;font-weight:600;font-size:.9rem;list-style:none;display:flex;justify-content:space-between;gap:10px;}
+#vtFaq summary::after{content:"+";font-size:1.2rem;line-height:1;} #vtFaq details[open] summary::after{content:"–";}
+#vtFaq details p{margin:10px 0 0;font-size:.84rem;color:var(--muted);line-height:1.65;}
+#vtWl{position:fixed;inset:0;z-index:2147481000;background:rgba(20,17,13,.55);display:flex;align-items:flex-end;justify-content:center;font-family:Poppins,system-ui,sans-serif;}
+#vtWl .bx{background:#fff;width:100%;max-width:560px;max-height:90vh;overflow:auto;border-radius:22px 22px 0 0;padding:16px;}
+@media(min-width:720px){#vtWl{align-items:center}#vtWl .bx{border-radius:18px}}
+#vtWl .hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;} #vtWl h2{margin:0;font-size:1.1rem;}
+#vtWl .x{border:0;background:var(--panel-bg);width:34px;height:34px;border-radius:50%;cursor:pointer;}
+#vtWl .r{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line);}
+#vtWl .r img{width:58px;height:76px;object-fit:cover;border-radius:8px;background:var(--panel-bg);flex:none;}
+#vtWl .r div{flex:1;min-width:0;font-size:.84rem;line-height:1.4;} #vtWl .r b{display:block;}
+#vtWl .r button.o{background:var(--ink);color:#fff;border:0;border-radius:999px;padding:9px 14px;font:600 .72rem Poppins,sans-serif;cursor:pointer;}
+#vtWl .r button.d{background:none;border:0;color:#b3261e;font-size:.72rem;cursor:pointer;display:block;margin-top:4px;padding:0;}
+</style>
+<script>
+(function(){
+  const num = v => { const n = parseInt(String(v).replace(/[^\d]/g,''),10); return isNaN(n) ? 0 : n; };
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+  const minRate = p => { let r = []; (p.sizes||[]).forEach(s => r.push(num(s.price))); (p.variantSizes||[]).forEach(a => (a||[]).forEach(s => r.push(num(s.price)))); r.push(num(p.price)); r = r.filter(x => x > 0); return r.length ? Math.min.apply(null, r) : 0; };
+  const tracked = s => s && s.qty !== undefined && s.qty !== null && String(s.qty).trim() !== '' && Number(s.qty) >= 0;
+  function stockLeft(p){ // product me kul kitne pieces bache (None = stock track nahi hota)
+    const arrs = (p.variantSizes||[]).filter(a => a && a.length); const list = arrs.length ? [].concat.apply([], arrs) : (p.sizes||[]);
+    const t = list.filter(tracked); if(!t.length) return null; return t.reduce((a, s) => a + Math.floor(Number(s.qty)), 0);
+  }
+
+  /* ---- Wishlist ---- */
+  const WK = 'vt_wish';
+  const wl = () => { try{ const a = JSON.parse(localStorage.getItem(WK) || '[]'); return Array.isArray(a) ? a : []; }catch(e){ return []; } };
+  const wlSave = a => { try{ localStorage.setItem(WK, JSON.stringify(a)); }catch(e){} wlBadge(); };
+  function wlBadge(){ const b = document.getElementById('vtNavWlBd'); if(b){ const n = wl().length; b.textContent = n || ''; b.dataset.n = n; } }
+  function toggleWish(p, btn){
+    const k = vtPre(p), a = wl(), i = a.indexOf(k);
+    if(i >= 0){ a.splice(i, 1); } else { a.unshift(k); try{ toast('♥ Wishlist me save ho gaya'); }catch(e){} }
+    wlSave(a); if(btn){ btn.classList.toggle('on', i < 0); btn.textContent = i < 0 ? '♥' : '♡'; }
+  }
+  const prodByKey = k => [].concat(typeof CURRENT_PRODUCTS !== 'undefined' ? CURRENT_PRODUCTS : [], typeof CURRENT_DECOR !== 'undefined' ? CURRENT_DECOR : []).find(p => vtPre(p) === k);
+  function openWish(){
+    if(document.getElementById('vtWl')) return;
+    const ov = document.createElement('div'); ov.id = 'vtWl';
+    const draw = () => {
+      const items = wl().map(prodByKey).filter(Boolean);
+      let h = '<div class="bx"><div class="hd"><h2>♥ My Wishlist</h2><button class="x" type="button">✕</button></div>';
+      if(!items.length) h += '<p style="text-align:center;color:#6f675a;padding:28px 8px;font-size:.88rem;line-height:1.7">Abhi kuch save nahi hai.<br>Product ke ♡ par tap karke yahan save karein.</p>';
+      items.forEach(p => { const c = getColors(p)[0]; h += '<div class="r"><img src="'+esc(c && c.photo || p.photo || '')+'" alt="" loading="lazy"><div><b>'+esc(p.naam)+'</b>From ₹'+minRate(p).toLocaleString('en-IN')+'<button class="d" type="button" data-rm="'+esc(vtPre(p))+'">Remove</button></div><button class="o" type="button" data-od="'+esc(vtPre(p))+'">Order</button></div>'; });
+      ov.innerHTML = h + '</div>';
+    };
+    draw(); document.body.appendChild(ov);
+    ov.addEventListener('click', e => {
+      if(e.target === ov || e.target.closest('.x')){ ov.remove(); renderCatalog(); return; }
+      const rm = e.target.closest('[data-rm]'), od = e.target.closest('[data-od]');
+      if(rm){ wlSave(wl().filter(k => k !== rm.dataset.rm)); draw(); }
+      if(od){ const p = prodByKey(od.dataset.od); if(p){ ov.remove(); openPicker(p, 0); } }
+    });
+  }
+
+  /* ---- Cards: stock badge + heart ---- */
+  const _mc = makeCard;
+  makeCard = function(p, i){
+    const card = _mc.apply(this, arguments);
+    try{
+      const ph = card.querySelector('.photo'); if(!ph) return card;
+      const left = stockLeft(p);
+      if(left !== null && left > 0 && left <= 12){ const b = document.createElement('div'); b.className = 'vt-stk'; b.textContent = 'Only ' + left + ' pcs left'; ph.appendChild(b); }
+      const on = wl().indexOf(vtPre(p)) >= 0;
+      const h = document.createElement('button'); h.type = 'button'; h.className = 'vt-heart' + (on ? ' on' : ''); h.textContent = on ? '♥' : '♡'; h.setAttribute('aria-label', 'Wishlist');
+      h.addEventListener('click', e => { e.stopPropagation(); e.preventDefault(); toggleWish(p, h); }, true);
+      ph.appendChild(h);
+    }catch(e){}
+    return card;
+  };
+
+  /* ---- Sort ---- */
+  let SORT = 'new';
+  const _dp = drawProducts;
+  drawProducts = function(list){
+    let l = list;
+    if(SORT === 'lo') l = list.slice().sort((a, b) => (minRate(a) || 1e9) - (minRate(b) || 1e9));
+    else if(SORT === 'hi') l = list.slice().sort((a, b) => minRate(b) - minRate(a));
+    return _dp.call(this, l);
+  };
+  function mountSort(){
+    if(document.getElementById('vtSortRow')) return;
+    const g = document.getElementById('products') && document.getElementById('products').parentNode; const grid_ = document.getElementById('grid') || (typeof grid !== 'undefined' ? grid : null); if(!grid_) return;
+    const r = document.createElement('div'); r.id = 'vtSortRow';
+    r.innerHTML = '<span id="vtCount"></span><select id="vtSort" aria-label="Sort"><option value="new">Sort: Latest</option><option value="lo">Price: Low to High</option><option value="hi">Price: High to Low</option></select>';
+    grid_.insertAdjacentElement('beforebegin', r);
+    r.querySelector('select').onchange = e => { SORT = e.target.value; renderProducts(LAST_FULL); };
+  }
+
+  /* ---- Category tiles (existing chips ko click karke kaam karte hain) ---- */
+  const ICON = n => /1/.test(n) ? '👗' : /2/.test(n) ? '👚' : /3/.test(n) ? '🥻' : /ghagh|lehen/i.test(n) ? '💃' : /kurti|kurta/i.test(n) ? '👘' : '✨';
+  const _rp = renderProducts;
+  renderProducts = function(full){
+    const r = _rp.apply(this, arguments);
+    try{
+      mountSort();
+      const bar = document.getElementById('catBar'); if(!bar) return r;
+      let t = document.getElementById('vtCats'); if(!t){ t = document.createElement('div'); t.id = 'vtCats'; bar.insertAdjacentElement('beforebegin', t); }
+      t.textContent = '';
+      bar.querySelectorAll('.cat-chip').forEach(ch => {
+        const nm = (ch.childNodes[0] && ch.childNodes[0].textContent || '').trim(), cnt = ch.querySelector('small') ? ch.querySelector('small').textContent : '';
+        const b = document.createElement('button'); b.type = 'button'; if(ch.classList.contains('on')) b.className = 'on';
+        const i = document.createElement('i'); i.textContent = nm === 'All' ? '🛍️' : ICON(nm); const s = document.createElement('span'); s.textContent = nm; const sm = document.createElement('small'); sm.textContent = cnt;
+        b.append(i, s, sm); b.onclick = () => ch.click(); t.appendChild(b);
+      });
+      t.hidden = bar.hidden;
+      const c = document.getElementById('vtCount'); if(c) c.textContent = (document.querySelectorAll('#productGrid .card').length || '') + (document.querySelectorAll('#productGrid .card').length ? ' products' : '');
+    }catch(e){}
+    return r;
+  };
+
+  /* ---- Info sections: How to order • Wholesale • FAQ • Contact ---- */
+  function mountInfo(){
+    if(document.getElementById('vtInfo')) return; const f = document.querySelector('footer'); if(!f) return;
+    const wa = 'https://wa.me/' + (typeof WA_NUMBER !== 'undefined' ? WA_NUMBER : '');
+    const sec = document.createElement('section'); sec.id = 'vtInfo';
+    sec.innerHTML = '<div class="in"><h2>Order in 3 simple steps</h2><p class="sb">Seedha WhatsApp par — koi sign-up nahi, koi jhanjhat nahi.</p>'
+      + '<div class="g3"><div class="st"><div class="n">1</div><b>Products chunein</b><span>Colour, size aur pack select karke order list me add karein.</span></div><div class="st"><div class="n">2</div><b>Order bhejein</b><span>Naam aur mobile number daalkar “Send Order on WhatsApp” dabayein.</span></div><div class="st"><div class="n">3</div><b>Confirmation paayein</b><span>Hum WhatsApp par order confirm karke dispatch ki jaankari denge.</span></div></div>'
+      + '<div id="vtWh"><h2>Wholesale &amp; Reseller</h2><p>Bulk order ya apni dukaan ke liye maal chahiye? Special wholesale rates aur nayi designs ki list ke liye seedha humse baat karein.</p><a href="'+wa+'?text='+encodeURIComponent('Hello, mujhe wholesale / reseller details chahiye.')+'" target="_blank" rel="noopener">Become a Reseller</a></div>'
+      + '<h2>Aksar pooche jaane waale sawal</h2><p class="sb">Kuch aur poochna ho to WhatsApp par message karein.</p><div id="vtFaq">'
+      + '<details><summary>Order kaise karein?</summary><p>Product par “Order Now” dabayein, colour/size/quantity chunein aur order list se WhatsApp par bhej dein.</p></details>'
+      + '<details><summary>Stock live hai kya?</summary><p>Haan. Jo stock dikhta hai wo turant update hota rehta hai, isliye kam bache products par “Only N pcs left” likha aata hai.</p></details>'
+      + '<details><summary>Meri order list kahan dikhegi?</summary><p>Upar “My Orders” me aapke is phone se kiye gaye saare orders milte hain, wahin se dobara order bhi kar sakte hain.</p></details>'
+      + '<details><summary>Return, shipping aur payment ki jaankari?</summary><p>Is baare me order confirm karte waqt WhatsApp par jaankari di jaati hai. Aur poochne ke liye humse seedha sampark karein.</p></details></div></div>';
+    f.insertAdjacentElement('beforebegin', sec);
+  }
+
+  /* ---- Nav: wishlist button ---- */
+  function navWish(){
+    const nav = document.querySelector('#vtNav nav'); if(!nav || document.getElementById('vtNavWl')) return;
+    const b = document.createElement('button'); b.type = 'button'; b.id = 'vtNavWl'; b.innerHTML = '♡ <span class="hide-m">Wishlist</span><span class="bd" id="vtNavWlBd"></span>'; b.onclick = openWish;
+    const o = document.getElementById('vtNavOrd'); nav.insertBefore(b, o || nav.firstChild); wlBadge();
+  }
+  const boot = () => { navWish(); };
+  boot(); if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  setTimeout(boot, 900); setTimeout(boot, 2500);
+})();
+</script>
+
+<!-- ===== VIMI V4: trust strip hata di, "Bahut zyada orders" error nahi, order ke baad turant stock refresh ===== -->
+<style id="vt-v4-css">#vtTrust,#vtInfo{display:none!important;}</style>
+<script>
+(function(){
+  const _s = VT.submitOrder, wait = ms => new Promise(z => setTimeout(z, ms));
+  VT.submitOrder = async function(c, cart){
+    let snap = []; try{ snap = JSON.parse(JSON.stringify(cart)); }catch(e){}
+    let r;
+    for(let i = 0; i < 3; i++){            // server "busy" (429) de to khud 3 baar dobara koshish
+      r = await _s.apply(VT, arguments);
+      if(!(r && r.status === 429)) break;
+      await wait(1200 * (i + 1));
+    }
+    if(r && r.status === 429){              // phir bhi busy ho to customer ko error nahi: WhatsApp order chalne do
+      try{ const a = JSON.parse(localStorage.getItem('vt_my_orders') || '[]'); a.unshift({ id:'WA' + Date.now().toString(36).toUpperCase(), ts:Date.now(), name:c.name||'', mobile:c.mobile||'', items:snap.map(x => Object.assign({}, x, { photo:/^https?:/.test(x.photo||'') ? x.photo : null })) }); localStorage.setItem('vt_my_orders', JSON.stringify(a.slice(0, 40))); }catch(e){}
+      r = { ok:false, status:0, offline:true, error:'busy' };
+    }
+    if(r && r.ok){ try{ await VT.pullStock(true); }catch(e){} }   // ordered colour ka stock 0 ho gaya to turant website se hat jaye
+    return r;
+  };
+})();
+</script>
+
+<!-- ===== VIMI V5: har photo (colour) ka apna alag stock — colour naam likho ya na likho ===== -->
+<script>
+(function(){
+  const tracked = s => s && s.qty !== undefined && s.qty !== null && String(s.qty).trim() !== '' && Number(s.qty) >= 0;
+  let done = false;
+  // Jis colour/photo ka alag stock nahi likha, use product ke size-stock ki copy mil jaati hai.
+  // Isse har photo ka stock alag kat-ta hai aur khatam hone par wahi photo hat jaata hai.
+  VT.splitStock = function(){
+    let ch = false;
+    [typeof CURRENT_PRODUCTS !== 'undefined' ? CURRENT_PRODUCTS : [], typeof CURRENT_DECOR !== 'undefined' ? CURRENT_DECOR : []].forEach(arr => (arr || []).forEach(p => {
+      let n = 0; try{ n = getColors(p).length; }catch(e){}
+      if(n < 2 || !(p.sizes && p.sizes.length) || !p.sizes.some(tracked)) return;
+      if(!Array.isArray(p.variantSizes)) p.variantSizes = [];
+      for(let i = 0; i < n; i++){
+        if(!(p.variantSizes[i] && p.variantSizes[i].length)){ p.variantSizes[i] = JSON.parse(JSON.stringify(p.sizes)); ch = true; }
+      }
+    }));
+    return ch;
+  };
+  const _ps = VT.pullStock;
+  VT.pullStock = async function(){
+    const r = await _ps.apply(VT, arguments);
+    try{
+      if(r){                                  // har baar server ka taza stock aane ke baad, jo photo bina alag stock ke ho use baant do
+        if(VT.splitStock()){ try{ renderCatalog(); }catch(e){} if(VT.getKey && VT.getKey()) VT.pushStockSoon(); }
+      }
+    }catch(e){}
+    return r;
+  };
 })();
 </script>
 
