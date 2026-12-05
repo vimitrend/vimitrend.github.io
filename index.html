@@ -5243,9 +5243,9 @@ footer a{color:#e9e2d3;}
 #vtCats::-webkit-scrollbar{display:none;}
 @media(min-width:700px){#vtCats{justify-content:center;}}
 #vtCats button{flex:none;background:none;border:0;cursor:pointer;font:500 .76rem Poppins,sans-serif;color:var(--ink);display:flex;flex-direction:column;align-items:center;gap:7px;width:84px;}
-#vtCats i{width:68px;height:68px;border-radius:50%;background:var(--panel-bg);border:1.5px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:1.7rem;font-style:normal;transition:all .2s;}
+#vtCats i{width:72px;height:72px;border-radius:50%;background:var(--panel-bg);border:2px solid var(--line);overflow:hidden;display:block;transition:all .2s;}#vtCats i img{width:100%;height:100%;object-fit:cover;object-position:top center;display:block;}
 #vtCats button:hover i{border-color:var(--accent-500);transform:translateY(-2px);}
-#vtCats button.on i{background:var(--ink);border-color:var(--ink);filter:none;}
+#vtCats button.on i{border-color:var(--ink);box-shadow:0 0 0 2px #fff,0 0 0 4px var(--ink);}
 #vtCats button.on{font-weight:700;} #vtCats small{color:var(--muted);font-size:.68rem;}
 #vtSortRow{display:flex;justify-content:space-between;align-items:center;max-width:1100px;margin:0 auto;padding:4px 14px 0;font-size:.8rem;color:var(--muted);}
 #vtSortRow select{border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 14px;font:500 .8rem Poppins,sans-serif;color:var(--ink);}
@@ -5363,8 +5363,12 @@ footer a{color:#e9e2d3;}
       bar.querySelectorAll('.cat-chip').forEach(ch => {
         const nm = (ch.childNodes[0] && ch.childNodes[0].textContent || '').trim(), cnt = ch.querySelector('small') ? ch.querySelector('small').textContent : '';
         const b = document.createElement('button'); b.type = 'button'; if(ch.classList.contains('on')) b.className = 'on';
-        const i = document.createElement('i'); i.textContent = nm === 'All' ? '🛍️' : ICON(nm); const s = document.createElement('span'); s.textContent = nm; const sm = document.createElement('small'); sm.textContent = cnt;
-        b.append(i, s, sm); b.onclick = () => ch.click(); t.appendChild(b);
+        const i = document.createElement('i'); const s = document.createElement('span'); s.textContent = nm;
+        const list = (typeof LAST_FULL !== 'undefined' ? LAST_FULL : []).filter(p => nm === 'All' || getCategory(p) === nm);
+        const pr = list.find(p => VT.visCols(p).some(x => x.c && x.c.photo) || p.photo) || list[0];
+        const ph = pr ? ((VT.visCols(pr).find(x => x.c && x.c.photo) || {}).c || {}).photo || pr.photo : '';
+        if(ph){ const im = document.createElement('img'); im.src = ph; im.alt = ''; im.loading = 'lazy'; i.appendChild(im); }
+        b.append(i, s); b.onclick = () => ch.click(); t.appendChild(b);
       });
       t.hidden = bar.hidden;
       const c = document.getElementById('vtCount'); if(c) c.textContent = (document.querySelectorAll('#productGrid .card').length || '') + (document.querySelectorAll('#productGrid .card').length ? ' products' : '');
