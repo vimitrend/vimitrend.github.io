@@ -4863,5 +4863,196 @@ if(window.__vtProductsReady) window.VT.onProducts();
 })();
 </script>
 
+<!-- ===== VIMI PRO LAYER: live stock, smart cart, professional design + admin Website Design ===== -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700&family=Cormorant+Garamond:wght@500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<style id="vt-pro-css">
+:root{--vt-r:10px;--vt-r-btn:999px;--vt-head:'Poppins',sans-serif;--vt-card-sh:0 6px 22px rgba(58,52,44,.08);--vt-card-bd:1px solid rgba(58,52,44,.08);}
+body{font-feature-settings:"liga","kern";text-rendering:optimizeLegibility;}
+h1,h2,h3,.hero h1,.section-head h2,.welcome .line2{font-family:var(--vt-head);}
+.hero h1{letter-spacing:-.01em;}
+.section-head h2{letter-spacing:.01em;}
+.btn,.order-btn,.add-btn,.cart-send,.cart-bar .cb-go,.sh-bar button{border-radius:var(--vt-r-btn)!important;letter-spacing:.04em;font-weight:600;}
+.btn-primary,.add-btn,.cart-bar .cb-go{background:linear-gradient(135deg,var(--accent-500),var(--accent-600));border-color:transparent;color:#fff;box-shadow:0 6px 16px -6px var(--accent-600);}
+.btn:hover,.add-btn:hover{transform:translateY(-1px);}
+.card{border-radius:var(--vt-r)!important;border:var(--vt-card-bd);box-shadow:var(--vt-card-sh);overflow:hidden;transition:transform .25s ease,box-shadow .25s ease;background:var(--card-bg);}
+.card:hover{transform:translateY(-4px);box-shadow:0 16px 36px -12px rgba(58,52,44,.28);}
+.card .photo img{transition:transform .5s ease;}
+.card:hover .photo img{transform:scale(1.04);}
+.card .info h3{font-weight:600;line-height:1.35;letter-spacing:.005em;}
+.price{color:var(--accent-600);font-weight:700;}
+.size-chip{border-radius:999px;}
+.cart-bar{backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:16px 16px 0 0;box-shadow:0 -10px 30px -10px rgba(0,0,0,.25);}
+.cart-box,.pick-box{border-radius:22px 22px 0 0;}
+.cart-row{border-radius:12px;}
+.cart-qty button{border-color:var(--accent-500);}
+.topbar{backdrop-filter:blur(8px);}
+footer{border-top:1px solid var(--line);}
+:focus-visible{outline:2px solid var(--accent-500);outline-offset:2px;}
+#vtAnn{background:linear-gradient(90deg,var(--accent-600),var(--accent-500),var(--accent-600));color:#fff;text-align:center;font-size:.8rem;font-weight:500;letter-spacing:.04em;padding:9px 14px;}
+#vtTrust{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;max-width:1100px;margin:0 auto;padding:18px 16px;}
+#vtTrust div{display:flex;align-items:center;gap:10px;background:var(--panel-bg);border:1px solid var(--line);border-radius:var(--vt-r);padding:12px 14px;font-size:.78rem;line-height:1.3;}
+#vtTrust b{display:block;font-size:.82rem;color:var(--ink-900);}
+#vtTrust span.i{font-size:1.3rem;}
+#vtDz{position:fixed;inset:0;z-index:2147482000;background:rgba(30,22,12,.55);display:flex;align-items:flex-end;justify-content:center;font-family:Poppins,system-ui,sans-serif;}
+#vtDz .bx{background:#fffdf9;color:#3b3025;width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:22px 22px 0 0;padding:18px 18px 26px;}
+#vtDz h2{margin:0 0 4px;font-size:1.15rem;} #vtDz p.s{margin:0 0 14px;font-size:.78rem;color:#7a7062;}
+#vtDz .lb{font-size:.74rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#7a7062;margin:16px 0 8px;}
+#vtDz .row{display:flex;flex-wrap:wrap;gap:8px;}
+#vtDz .sw{border:2px solid #e5dccb;border-radius:12px;padding:8px 10px;cursor:pointer;background:#fff;display:flex;align-items:center;gap:8px;font-size:.8rem;font-weight:600;}
+#vtDz .sw i{width:20px;height:20px;border-radius:50%;display:inline-block;}
+#vtDz .on{border-color:#3b3025;background:#f8f2e4;}
+#vtDz .ch{border:1.5px solid #e5dccb;border-radius:999px;padding:8px 14px;cursor:pointer;background:#fff;font-size:.8rem;}
+#vtDz input[type=text]{width:100%;box-sizing:border-box;padding:10px;border:1px solid #d9d0bf;border-radius:10px;font:inherit;font-size:.86rem;}
+#vtDz label.t{display:flex;align-items:center;gap:8px;font-size:.84rem;margin:8px 0;}
+#vtDz .ft{display:flex;gap:8px;margin-top:20px;} #vtDz .ft button{flex:1;padding:12px;border-radius:12px;border:1px solid #d9d0bf;background:#fff;font:600 .86rem Poppins,system-ui,sans-serif;cursor:pointer;}
+#vtDz .ft .pr{background:#3b3025;color:#fff;border-color:#3b3025;}
+</style>
+<script>
+(function(){
+  /* ============ 1) SMART STOCK: shared pool + live sync ============ */
+  const tracked = s => s && s.qty !== undefined && s.qty !== null && String(s.qty).trim() !== '' && Number(s.qty) >= 0;
+  const allProds = () => [].concat(typeof CURRENT_PRODUCTS!=='undefined'?CURRENT_PRODUCTS:[], typeof CURRENT_DECOR!=='undefined'?CURRENT_DECOR:[]);
+  const keyOf = (x, all, slots) => { const p = all.find(z => vtSame(z, x)); if(!p) return null; const k = VT.stockKey(p, x.colorIdx!=null?x.colorIdx:0, x.size||''); return slots[k] && tracked(slots[k]) ? { k, s: slots[k] } : null; };
+  const slotMap = () => { const m = {}; VT.slots().forEach(o => { m[o.key] = o.s; }); return m; };
+  const MSG = 'Stock just updated — we adjusted your list to the pieces currently available.';
+
+  // Cart ko stock ke hisaab se adjust karo (colours same stock share karte hain to total gina jata hai)
+  function reconcile(){
+    if(typeof CART==='undefined' || !CART.length || !window.VT) return false;
+    const all = allProds(), slots = slotMap(), used = {}; let changed = false;
+    CART.forEach(x => {
+      const h = keyOf(x, all, slots); if(!h) return;
+      const pk = packOf(x), left = Math.max(0, Math.floor(Number(h.s.qty)) - (used[h.k]||0)), maxPacks = Math.floor(left/pk);
+      if(x.qty > maxPacks){ x.qty = maxPacks; changed = true; }
+      used[h.k] = (used[h.k]||0) + x.qty*pk;
+    });
+    if(changed){ for(let i = CART.length-1; i >= 0; i--) if(CART[i].qty <= 0) CART.splice(i,1); }
+    return changed;
+  }
+  function roomFor(it){ // is item ke key me abhi kitne pieces aur add ho sakte hain (null = unlimited)
+    const all = allProds(), slots = slotMap(), h = keyOf(it, all, slots); if(!h) return null;
+    let used = 0; CART.forEach(x => { const g = keyOf(x, all, slots); if(g && g.k === h.k) used += x.qty*packOf(x); });
+    return { room: Math.floor(Number(h.s.qty)) - used, total: Math.floor(Number(h.s.qty)) };
+  }
+  const say = m => setTimeout(() => { try{ toast(m); }catch(e){} }, 700);
+
+  const _cr = cartRefresh; let _busy = false;
+  cartRefresh = function(){
+    if(!_busy){ _busy = true; try{ if(reconcile()){ cartSave(); say('Only limited pieces are in stock for this size (shared across colours) — quantity adjusted.'); } } finally { _busy = false; } }
+    return _cr.apply(this, arguments);
+  };
+  const _cd = cartDraw;
+  cartDraw = function(){
+    _cd.apply(this, arguments);
+    document.querySelectorAll('#cartBox .cart-row').forEach((row, i) => {
+      const it = CART[i], pl = row.querySelectorAll('.cart-qty button')[1]; if(!it || !pl) return;
+      const orig = pl.onclick;
+      pl.onclick = function(e){ const r = roomFor(it); if(r && r.room < packOf(it)){ try{ toast('Only ' + r.total + ' pcs in stock for this size (shared across colours).'); }catch(x){} return; } return orig && orig.call(this, e); };
+    });
+  };
+
+  // Order bhejne se pehle fresh stock lo; kam ho to khud adjust karo (error dikhake rokne ke bajay)
+  const _so = VT.submitOrder;
+  VT.submitOrder = async function(c, cart){
+    try{ await VT.pullStock(true); }catch(e){}
+    if(reconcile()){ cartSave(); cartRefresh(); return { ok:false, status:400, error: MSG + ' Please check and press Send again.' }; }
+    const r = await _so.call(VT, c, cart);
+    if(r && r.status === 409){ try{ await VT.pullStock(true); }catch(e){} reconcile(); cartSave(); cartRefresh(); return { ok:false, status:400, error: MSG + ' Please check and press Send again.' }; }
+    return r;
+  };
+
+  // Har stock update ke baad cart turant theek karo
+  const _ps = VT.pullStock;
+  VT.pullStock = async function(f){ const r = await _ps.call(VT, f); try{ if(reconcile()){ cartSave(); cartRefresh(); try{ toast(MSG); }catch(e){} } }catch(e){} return r; };
+
+  // Live: har 6 sec (sirf jab tab dikh raha ho aur visitor active ho). 
+  let lastAct = Date.now(); ['touchstart','click','scroll','keydown'].forEach(ev => addEventListener(ev, () => { const idle = Date.now() - lastAct > 900000; lastAct = Date.now(); if(idle && !document.hidden) VT.pullStock(); }, { passive:true }));
+  setInterval(() => { if(!document.hidden && Date.now() - lastAct < 900000) VT.pullStock(); }, 6000);
+  // Admin: naye orders / stock ke liye bhi tez auto-refresh (Manual Sync dabane ki zarurat nahi)
+  setInterval(() => { const r = document.getElementById('vtAdmin'); if(r && !r.hidden && !document.hidden && VT.getKey() && VT.orders && VT.orders.auto) VT.pullOrders(false, true); }, 4000);
+
+  /* ============ 2) PROFESSIONAL DESIGN ENGINE ============ */
+  const PRESETS = {
+    gold:    { n:'Royal Gold',   a5:'#bd9450', a6:'#9c7638', a1:'#f2e6ca', pn:'#f7f1e3' },
+    maroon:  { n:'Maroon Luxe',  a5:'#a3304f', a6:'#7d1f3a', a1:'#f6e1e8', pn:'#fbf1f2' },
+    emerald: { n:'Emerald',      a5:'#2f8f6b', a6:'#1f6e51', a1:'#d9efe6', pn:'#eff7f3' },
+    navy:    { n:'Navy & Gold',  a5:'#b8913f', a6:'#1f3a5f', a1:'#dfe7f2', pn:'#f1f4f9' }
+  };
+  const FONTS = { poppins:["Poppins",'Poppins, sans-serif'], playfair:["Playfair Display",'"Playfair Display", Georgia, serif'], cormorant:["Cormorant Garamond",'"Cormorant Garamond", Georgia, serif'] };
+  const RAD = { sharp:[2,4], soft:[10,999], round:[18,999] };
+  const DEF = { preset:'gold', accent:'', font:'playfair', corner:'soft', cardStyle:'elevated', annOn:false, ann:'Free delivery on bulk orders • Order directly on WhatsApp', trust:true };
+  const cur = () => Object.assign({}, DEF, (typeof SITE_CFG!=='undefined' && SITE_CFG.design) || {});
+
+  function applyDesign(d){
+    d = Object.assign({}, DEF, d || {});
+    const p = PRESETS[d.preset] || PRESETS.gold, f = FONTS[d.font] || FONTS.poppins, r = RAD[d.corner] || RAD.soft;
+    const a5 = d.accent || p.a5, a6 = d.accent ? d.accent : p.a6;
+    const sh = d.cardStyle === 'flat' ? 'none' : d.cardStyle === 'outlined' ? 'none' : '0 6px 22px rgba(58,52,44,.08)';
+    const bd = d.cardStyle === 'outlined' ? '1.5px solid var(--accent-500)' : '1px solid rgba(58,52,44,.08)';
+    let st = document.getElementById('vt-design-dyn'); if(!st){ st = document.createElement('style'); st.id = 'vt-design-dyn'; document.head.appendChild(st); }
+    st.textContent = ':root{--accent-500:'+a5+';--accent-600:'+a6+';--accent-100:'+p.a1+';--panel-bg:'+p.pn+';--vt-r:'+r[0]+'px;--vt-r-btn:'+r[1]+'px;--vt-head:'+f[1]+';--vt-card-sh:'+sh+';--vt-card-bd:'+bd+';}';
+    let an = document.getElementById('vtAnn');
+    if(d.annOn && d.ann){ if(!an){ an = document.createElement('div'); an.id = 'vtAnn'; document.body.insertBefore(an, document.body.firstChild); } an.textContent = d.ann; } else if(an) an.remove();
+    let tr = document.getElementById('vtTrust');
+    if(d.trust){ if(!tr){ const h = document.querySelector('.hero'); if(h){ tr = document.createElement('div'); tr.id = 'vtTrust'; tr.innerHTML = '<div><span class="i">✨</span><span><b>Premium Quality</b>Handpicked fabrics</span></div><div><span class="i">💬</span><span><b>Order on WhatsApp</b>Quick &amp; direct</span></div><div><span class="i">🚚</span><span><b>Fast Dispatch</b>Safe packing</span></div><div><span class="i">🏷️</span><span><b>Wholesale Rates</b>Best prices</span></div>'; h.insertAdjacentElement('afterend', tr); } } } else if(tr) tr.remove();
+  }
+  const _as = applySiteConfig;
+  applySiteConfig = function(){ _as.apply(this, arguments); try{ applyDesign(cur()); }catch(e){} };
+  try{ applyDesign(cur()); }catch(e){}
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { try{ applyDesign(cur()); }catch(e){} });
+
+  /* ============ 3) ADMIN: 🎨 Website Design ============ */
+  function openDesigner(){
+    if(document.getElementById('vtDz')) return;
+    const saved = cur(); let d = Object.assign({}, saved);
+    const ov = document.createElement('div'); ov.id = 'vtDz';
+    const sw = Object.keys(PRESETS).map(k => '<div class="sw" data-k="'+k+'"><i style="background:'+PRESETS[k].a5+'"></i>'+PRESETS[k].n+'</div>').join('');
+    const ft = Object.keys(FONTS).map(k => '<div class="ch" data-f="'+k+'">'+FONTS[k][0]+'</div>').join('');
+    ov.innerHTML = '<div class="bx"><h2>🎨 Website Design</h2><p class="s">Badlav turant preview me dikhte hain. Sabhi customers ke liye live karne ko Save ke baad <b>Save &amp; Publish</b> dabayein.</p>'
+      + '<div class="lb">Colour theme</div><div class="row" id="dzSw">'+sw+'</div>'
+      + '<div class="lb">Custom main colour (optional)</div><div class="row"><input type="color" id="dzAcc" value="'+(d.accent||PRESETS[d.preset].a5)+'" style="width:56px;height:38px;border:0;background:none"><button class="ch" id="dzAccX" type="button">Theme colour use karein</button></div>'
+      + '<div class="lb">Heading font</div><div class="row" id="dzFt">'+ft+'</div>'
+      + '<div class="lb">Corners</div><div class="row" id="dzCr"><div class="ch" data-c="sharp">Sharp</div><div class="ch" data-c="soft">Soft</div><div class="ch" data-c="round">Round</div></div>'
+      + '<div class="lb">Product card style</div><div class="row" id="dzCs"><div class="ch" data-s="flat">Flat</div><div class="ch" data-s="elevated">Shadow</div><div class="ch" data-s="outlined">Outlined</div></div>'
+      + '<div class="lb">Extras</div><label class="t"><input type="checkbox" id="dzAnnOn"> Top announcement bar</label><input type="text" id="dzAnn" maxlength="120" placeholder="Announcement text"><label class="t"><input type="checkbox" id="dzTr"> Trust badges (Quality • WhatsApp • Dispatch • Wholesale)</label>'
+      + '<div class="ft"><button type="button" id="dzReset">Default</button><button type="button" id="dzCancel">Cancel</button><button type="button" class="pr" id="dzSave">Save</button></div></div>';
+    document.body.appendChild(ov);
+    const q = s => ov.querySelector(s);
+    const paint = () => {
+      ov.querySelectorAll('#dzSw .sw').forEach(e => e.classList.toggle('on', e.dataset.k === d.preset));
+      ov.querySelectorAll('#dzFt .ch').forEach(e => e.classList.toggle('on', e.dataset.f === d.font));
+      ov.querySelectorAll('#dzCr .ch').forEach(e => e.classList.toggle('on', e.dataset.c === d.corner));
+      ov.querySelectorAll('#dzCs .ch').forEach(e => e.classList.toggle('on', e.dataset.s === d.cardStyle));
+      q('#dzAnnOn').checked = !!d.annOn; q('#dzAnn').value = d.ann || ''; q('#dzTr').checked = !!d.trust;
+      applyDesign(d);
+    };
+    ov.addEventListener('click', e => {
+      const t = e.target.closest('[data-k],[data-f],[data-c],[data-s]'); if(!t) return;
+      if(t.dataset.k){ d.preset = t.dataset.k; d.accent = ''; q('#dzAcc').value = PRESETS[d.preset].a5; }
+      if(t.dataset.f) d.font = t.dataset.f; if(t.dataset.c) d.corner = t.dataset.c; if(t.dataset.s) d.cardStyle = t.dataset.s; paint();
+    });
+    q('#dzAcc').oninput = e => { d.accent = e.target.value; applyDesign(d); };
+    q('#dzAccX').onclick = () => { d.accent = ''; q('#dzAcc').value = PRESETS[d.preset].a5; applyDesign(d); };
+    q('#dzAnnOn').onchange = e => { d.annOn = e.target.checked; applyDesign(d); };
+    q('#dzAnn').oninput = e => { d.ann = e.target.value; applyDesign(d); };
+    q('#dzTr').onchange = e => { d.trust = e.target.checked; applyDesign(d); };
+    q('#dzReset').onclick = () => { d = Object.assign({}, DEF); paint(); };
+    q('#dzCancel').onclick = () => { applyDesign(saved); ov.remove(); };
+    q('#dzSave').onclick = async () => {
+      SITE_CFG = Object.assign({}, SITE_CFG, { design: d });
+      try{ await idbPut('vt_config', SITE_CFG); await idbPut('vt_config_admin_saved', true); localStorage.setItem('vt_dirty', '1'); }catch(e){}
+      ov.remove(); try{ alert('✅ Design save ho gaya. Sabhi customers ke liye live karne ke liye ab "Save & Publish" dabayein.'); }catch(e){}
+    };
+    paint();
+  }
+  let raf = 0;
+  new MutationObserver(() => { if(raf) return; raf = requestAnimationFrame(() => {
+    raf = 0; const s = document.getElementById('vtSettings');
+    if(s && !document.getElementById('vtDesign')){ const b = document.createElement('button'); b.className = 'vt-btn vt-primary'; b.id = 'vtDesign'; b.type = 'button'; b.textContent = '🎨 Website Design'; b.onclick = openDesigner; s.insertAdjacentElement('beforebegin', b); }
+  }); }).observe(document.body, { childList:true, subtree:true });
+})();
+</script>
+
 </body>
 </html>
