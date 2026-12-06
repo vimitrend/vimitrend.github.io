@@ -5268,6 +5268,7 @@ footer a{color:#e9e2d3;}
 #vtWl .bx{background:#fff;width:100%;max-width:560px;max-height:90vh;overflow:auto;border-radius:22px 22px 0 0;padding:16px;}
 @media(min-width:720px){#vtWl{align-items:center}#vtWl .bx{border-radius:18px}}
 #vtWl .hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;} #vtWl h2{margin:0;font-size:1.1rem;}
+#vtWl .ca{margin-left:auto;margin-right:10px;border:1px solid #b3261e;color:#b3261e;background:#fff;border-radius:999px;padding:7px 14px;font:600 .74rem Poppins,sans-serif;cursor:pointer;}
 #vtWl .x{border:0;background:var(--panel-bg);width:34px;height:34px;border-radius:50%;cursor:pointer;}
 #vtWl .r{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line);}
 #vtWl .r img{width:58px;height:76px;object-fit:cover;border-radius:8px;background:var(--panel-bg);flex:none;}
@@ -5302,7 +5303,7 @@ footer a{color:#e9e2d3;}
     const ov = document.createElement('div'); ov.id = 'vtWl';
     const draw = () => {
       const items = wl().map(prodByKey).filter(Boolean);
-      let h = '<div class="bx"><div class="hd"><h2>♥ My Wishlist</h2><button class="x" type="button">✕</button></div>';
+      let h = '<div class="bx"><div class="hd"><h2>♥ My Wishlist</h2>' + (items.length ? '<button class="ca" type="button" id="vtWlClear">Clear all</button>' : '') + '<button class="x" type="button">✕</button></div>';
       if(!items.length) h += '<p style="text-align:center;color:#6f675a;padding:28px 8px;font-size:.88rem;line-height:1.7">Abhi kuch save nahi hai.<br>Product ke ♡ par tap karke yahan save karein.</p>';
       items.forEach(p => { const c = getColors(p)[0]; h += '<div class="r"><img src="'+esc(c && c.photo || p.photo || '')+'" alt="" loading="lazy"><div><b>'+esc(p.naam)+'</b>From ₹'+minRate(p).toLocaleString('en-IN')+'<button class="d" type="button" data-rm="'+esc(vtPre(p))+'">Remove</button></div><button class="o" type="button" data-od="'+esc(vtPre(p))+'">Order</button></div>'; });
       ov.innerHTML = h + '</div>';
@@ -5310,6 +5311,8 @@ footer a{color:#e9e2d3;}
     draw(); document.body.appendChild(ov);
     ov.addEventListener('click', e => {
       if(e.target === ov || e.target.closest('.x')){ ov.remove(); renderCatalog(); return; }
+      const ca = e.target.closest('#vtWlClear');
+      if(ca){ if(ca.dataset.sure){ wlSave([]); draw(); try{ toast('Wishlist saaf ho gayi'); }catch(x){} } else { ca.dataset.sure = '1'; ca.textContent = 'Pakka? Dobara dabayein'; setTimeout(() => { if(ca.isConnected){ delete ca.dataset.sure; ca.textContent = 'Clear all'; } }, 3000); } return; }
       const rm = e.target.closest('[data-rm]'), od = e.target.closest('[data-od]');
       if(rm){ wlSave(wl().filter(k => k !== rm.dataset.rm)); draw(); }
       if(od){ const p = prodByKey(od.dataset.od); if(p){ ov.remove(); openPicker(p, 0); } }
@@ -5456,6 +5459,25 @@ footer a{color:#e9e2d3;}
     }catch(e){}
     return r;
   };
+})();
+</script>
+
+<!-- ===== VIMI V6: Decor tab me sirf decor — fashion wale filters/circles/search/sort chhupe ===== -->
+<style id="vt-v6-css">
+body[data-biz="decor"] #vtCats,
+body[data-biz="decor"] #vtSortRow,
+body[data-biz="decor"] #vtPriceChips,
+body[data-biz="decor"] #vtPriceHint,
+body[data-biz="decor"] #vtSearchBox,
+body[data-biz="decor"] #catBar,
+body[data-biz="decor"] .share-row,
+body[data-biz="decor"] #vtNavWl{display:none!important;}
+</style>
+<script>
+(function(){
+  const _rc = renderCatalog;
+  renderCatalog = function(){ document.body.dataset.biz = (typeof BIZ !== 'undefined' ? BIZ : 'fashion'); return _rc.apply(this, arguments); };
+  document.body.dataset.biz = (typeof BIZ !== 'undefined' ? BIZ : 'fashion');
 })();
 </script>
 
