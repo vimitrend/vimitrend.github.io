@@ -3330,13 +3330,13 @@ if(window.__vtProductsReady) window.VT.onProducts();
   /* ---------- Highlights (video) ---------- */
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const vidExt = f => { const m = /\.(mp4|webm|mov|m4v)$/i.exec(f.name || ''); return m ? m[1].toLowerCase() : (/webm/.test(f.type) ? 'webm' : 'mp4'); };
-  const MAX_VID = 40 * 1024 * 1024;
+  const MAX_VID = 50 * 1024 * 1024;
   function pickVideo(){
     return new Promise(resolve => {
       const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'video/*';
       inp.onchange = () => {
         const f = inp.files[0]; if(!f) return resolve(null);
-        if(f.size > MAX_VID){ setMsg('Video bahut bada hai (' + Math.round(f.size / 1048576) + ' MB). 40 MB se chhota video chunein, behtar hai 10-20 second ka.'); return resolve(null); }
+        if(f.size > MAX_VID){ setMsg('Video bahut bada hai (' + Math.round(f.size / 1048576) + ' MB). 50 MB tak ka video chunein, behtar hai 10-20 second ka.'); return resolve(null); }
         resolve(f);
       };
       inp.click();
@@ -3354,7 +3354,7 @@ if(window.__vtProductsReady) window.VT.onProducts();
     const nm = ADM_TAB === 'decor' ? 'Decor' : 'Fashion';
     root.innerHTML = `<div class="vt-box">
       <div class="vt-head"><h2>Highlights — ${nm}</h2><button class="vt-btn" id="hlBack">Wapas</button></div>
-      <div class="vt-note">Instagram jaise gol Highlights jo website par ${nm} chunne par dikhte hain. Customer gol icon dabayega to video poori screen par chalega. Video chhota rakhein (10-20 second, 15 MB tak).</div>
+      <div class="vt-note">Instagram jaise gol Highlights jo website par ${nm} chunne par dikhte hain. Customer gol icon dabayega to video poori screen par chalega. Video chhota rakhein (10-20 second, 50 MB tak).</div>
       <div class="vt-actions"><button class="vt-btn vt-primary" id="hlAdd">+ Naya Highlight</button></div>
       <div class="vt-msg" id="vtMsg"></div><div id="hlAdmList"></div></div>`;
     $('hlBack').onclick = showPanel; $('hlAdd').onclick = () => showHlForm(-1);
@@ -3568,8 +3568,12 @@ if(window.__vtProductsReady) window.VT.onProducts();
     await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while(i < items.length){ const it = items[i++]; await fn(it); } }));
   }
   /* Products/media JSON mein base64 photos aur local videos ko ImageKit URLs se replace karo. */
+  // Ek hi photo/video do baar upload na ho (background upload + Publish saath chalein tab bhi)
+  let ikMap = null; const ikBusy = {};
+  function uploadOnce(key, job){ return ikBusy[key] || (ikBusy[key] = job().finally(() => { delete ikBusy[key]; })); }
   async function externalize(jsonStr, say){
-    const j = JSON.parse(jsonStr), map = (await idbGet('imagekitmap')) || {};
+    const j = JSON.parse(jsonStr); if(!ikMap){ const m = (await idbGet('imagekitmap')) || {}; ikMap = ikMap || m; }
+    const map = ikMap;
     const imgs = [], vids = [], st = { up: 0, reused: 0, fail: 0, err: '' };
     (function walk(o){
       if(Array.isArray(o)) o.forEach((v, i) => { if(typeof v === 'string' && v.indexOf('data:image/') === 0) imgs.push([o, i]); else walk(v); });
@@ -3579,9 +3583,9 @@ if(window.__vtProductsReady) window.VT.onProducts();
     if(j.offer && j.offer.video && !/^https?:/i.test(j.offer.video)) vids.push(j.offer);
     const total = imgs.length + vids.length; let done = 0;
     const tick = () => { done++; say('Fast Upload ImageKit: ' + done + '/' + total + ' (photo ' + imgs.length + ', video ' + vids.length + ')...'); };
-    await pool(imgs, 25, async ([o, k]) => {
+    await pool(imgs, 4, async ([o, k]) => {
       const src = o[k], key = 'i:' + hstr(src); let u = map[key];
-      if(u) st.reused++; else { try{ u = await cdnUpload('image', src); map[key] = u; st.up++; }catch(e){ st.fail++; st.err = e.message; } }
+      if(u) st.reused++; else { try{ u = await uploadOnce(key, () => cdnUpload('image', src)); map[key] = u; st.up++; }catch(e){ st.fail++; st.err = e.message; } }
       if(u) o[k] = u; tick();
       // Persist in batches to reduce IndexedDB contention during large upload runs.
       if(done % 10 === 0 || done === total){ try{ await idbPut('imagekitmap', map); }catch(e){} }
@@ -3592,7 +3596,7 @@ if(window.__vtProductsReady) window.VT.onProducts();
         try{
           let b = await idbGet('vid:' + x.video);
           if(!(b instanceof Blob)){ const r = await fetch(x.video, { cache:'no-store' }); if(!r.ok) throw new Error('video file nahi mili'); b = await r.blob(); }
-          u = await cdnUpload('video', b); map[key] = u; st.up++;
+          u = await uploadOnce(key, () => cdnUpload('video', b)); map[key] = u; st.up++;
         }catch(e){ st.fail++; st.err = e.message; }
       }
       if(u) x.video = u; tick();
@@ -3601,6 +3605,15 @@ if(window.__vtProductsReady) window.VT.onProducts();
     st.json = JSON.stringify(j); st.total = total;
     return st;
   }
+  // Background upload: product/video save hote hi ImageKit par bhej do, taaki Publish turant ho
+  let bgRunning = false;
+  setInterval(async () => {
+    if(bgRunning || !unlocked || !navigator.onLine) return;
+    try{ if(!localStorage.getItem('vt_dirty')) return; }catch(e){ return; }
+    bgRunning = true;
+    try{ await externalize(snapJson(), () => {}); }catch(e){}
+    bgRunning = false;
+  }, 8000);
   function showCloud(){
     if(!unlocked) return showAuth(lsGet(LS_KEY) ? 'login' : 'set', false);
     root.innerHTML = `<div class="vt-box">
@@ -3842,7 +3855,7 @@ if(window.__vtProductsReady) window.VT.onProducts();
       <div class="vt-head"><h2>Offer / Festival Poster</h2><button class="vt-btn" id="ofBack">Wapas</button></div>
       <div class="vt-note">Ye poster website ke sabse upar dikhta hai (Diwali, Holi, Sale jaise mauke ke liye). Customer poster par tap karega to WhatsApp khulega. Offer khatam hone par <b>Offer Hatayein</b> dabayein, poster turant hat jayega.</div>
       <div class="vt-actions"><button class="vt-btn vt-primary" id="ofSet">Photo Poster Chunein</button><button class="vt-btn vt-primary" id="ofVid">Video Poster Chunein</button><button class="vt-btn vt-danger" id="ofDel">Offer Hatayein</button></div>
-      <div class="vt-hint">Video chhota rakhein (10-20 second, 15 MB tak). Video website par bina awaaz ke apne aap chalta hai, customer chahe to 🔊 dabakar awaaz kar sakta hai.</div>
+      <div class="vt-hint">Video chhota rakhein (10-20 second, 50 MB tak). Video website par bina awaaz ke apne aap chalta hai, customer chahe to 🔊 dabakar awaaz kar sakta hai.</div>
       <div class="vt-msg" id="vtMsg"></div><div id="ofPrev"></div></div>`;
     $('ofBack').onclick = showPanel;
     const draw = () => {
