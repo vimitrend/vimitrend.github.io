@@ -581,14 +581,11 @@
   .hero-slider{
     position:relative;
     width:100%;
-    max-width:640px;
+    max-width:100%;
     margin:0 auto;
-    aspect-ratio: 3 / 4;
+    aspect-ratio: 16 / 9;
     overflow:hidden;
-    background:#111;
-  }
-  @media (min-width:700px){
-    .hero-slider{ aspect-ratio: 16 / 9; max-width:100%; }
+    background:#f6f0e6;
   }
   .hero-slider .slide{
     position:absolute;
@@ -748,7 +745,6 @@
 
 <div class="vt-search" id="vtSearchBox" hidden><span class="vt-search-ic" aria-hidden="true">🔍</span><input id="vtSearch" type="search" inputmode="search" enterkeyhint="search" placeholder="Product ka naam ya design number dhundhein..." autocomplete="off" aria-label="Product search"><button id="vtSearchX" type="button" aria-label="Search saaf karein" hidden>✕</button></div>
 <div class="cat-bar" id="catBar" hidden=""></div>
-<div class="share-row"><button type="button" id="shPhotos">📤 Share Images</button></div>
 <div class="grid" id="productGrid"></div>
 
 <div class="strip">
@@ -1167,7 +1163,6 @@ async function shSend(){
   }catch(e){ toast('Could not prepare the photos.'); }
   go.textContent = t0; go.disabled = !SH_SEL.size;
 }
-document.getElementById('shPhotos').addEventListener('click', () => { shMode(true); toast('Tap photos to select, then press Share on WhatsApp.'); });
 (function(){
   let timer = null, sx = 0, sy = 0;
   const clear = () => { if(timer){ clearTimeout(timer); timer = null; } };
@@ -2087,6 +2082,14 @@ let sliderTimer = null;
   });
 })();
 
+/* Slider box ko current photo ke shape ka banata hai: na khali jagah, na crop */
+function fitSlider(slide){
+  var box = document.getElementById('heroSlider'), r = slide && +slide.dataset.ratio;
+  if(!r) return;
+  box.style.aspectRatio = r;
+  box.style.maxWidth = 'calc(85vh * ' + r + ')';   // lambi photo badi screen par bahut unchi na ho
+}
+
 function startSlider(){
   clearInterval(sliderTimer);
   var slides = document.querySelectorAll('#heroSlider .slide');
@@ -2099,6 +2102,7 @@ function startSlider(){
     if(dots[current]) dots[current].classList.remove('active');
     current = (idx + total) % total;
     slides[current].classList.add('active');
+    fitSlider(slides[current]);
     if(dots[current]) dots[current].classList.add('active');
   }
   function auto(){ clearInterval(sliderTimer); sliderTimer = setInterval(function(){ goTo(current + 1); }, 3500); }
@@ -2119,6 +2123,12 @@ function renderSlider(list){
     d.className = 'slide' + (i === 0 ? ' active' : '');
     d.style.backgroundImage = 'url(' + JSON.stringify(src) + ')';
     box.appendChild(d);
+    var im = new Image();
+    im.onload = function(){
+      d.dataset.ratio = im.naturalWidth / im.naturalHeight;
+      if(d.classList.contains('active')) fitSlider(d);
+    };
+    im.src = src;
   });
   if(list.length > 1){
     var wrap = document.createElement('div'); wrap.className = 'slider-dots';
@@ -3532,12 +3542,12 @@ if(window.__vtProductsReady) window.VT.onProducts();
     if(!(blob instanceof Blob) || !/^image\//i.test(blob.type)) return blob;
     try{
       const bmp=await createImageBitmap(blob);
-      const max=1400, scale=Math.min(1,max/Math.max(bmp.width,bmp.height));
+      const max=2000, scale=Math.min(1,max/Math.max(bmp.width,bmp.height));
       if(scale===1 && blob.size<180*1024){ bmp.close(); return blob; }
       const w=Math.max(1,Math.round(bmp.width*scale)), h=Math.max(1,Math.round(bmp.height*scale));
       const canvas=document.createElement('canvas'); canvas.width=w; canvas.height=h;
       const ctx=canvas.getContext('2d',{alpha:true}); ctx.drawImage(bmp,0,0,w,h); bmp.close();
-      const out=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',0.82));
+      const out=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',0.92));
       return out && out.size<blob.size ? out : blob;
     }catch(e){ return blob; }
   }
@@ -3904,7 +3914,7 @@ if(window.__vtProductsReady) window.VT.onProducts();
         setMsg('Photos aa rahi hain...', true);
         const out = []; let bad = 0;
         for(const f of files){
-          try{ out.push(await fileToDataURL(f, 800, 0.75)); }catch(e){ bad++; }
+          try{ out.push(await fileToDataURL(f, 2000, 0.92)); }catch(e){ bad++; }
         }
         if(bad) setMsg(bad + ' photo padh nahi paaye.');
         resolve(out);
