@@ -5177,10 +5177,24 @@ footer a{color:#e9e2d3;}
     let snap = []; try{ snap = JSON.parse(JSON.stringify(cart)); }catch(e){}
     const r = await _so.call(VT, c, cart);
     if(r && !r.reused && (r.ok || [400,409,429].indexOf(r.status) < 0) && snap.length){
-      const a = load(); a.unshift({ id: r.id || ('WA' + Date.now().toString(36).toUpperCase()), ts: Date.now(), name: c.name || '', mobile: c.mobile || '', items: snap.map(x => Object.assign({}, x, { photo: /^https?:/.test(x.photo||'') ? x.photo : null })) }); store(a);
+      const a = load(); a.unshift({ id: r.id || ('WA' + Date.now().toString(36).toUpperCase()), ts: Date.now(), name: c.name || '', mobile: c.mobile || '', items: snap.map(x => Object.assign({}, x, { photo: (x.photo && !/^(data|blob):/.test(x.photo)) ? x.photo : null })) }); store(a);
     }
     return r;
   };
+  // Order item ki photo: saved link, warna catalog se (uid/naam + colour) dhoondh kar
+  function itemPhoto(x){
+    if(x.photo) return x.photo;
+    try{
+      const all = [].concat(CURRENT_PRODUCTS || [], CURRENT_DECOR || []);
+      const p = (x.uid && all.find(p => p.uid === x.uid))
+        || all.find(p => p.naam === x.naam && x.design && p.design === x.design)
+        || all.find(p => p.naam === x.naam);
+      if(!p) return null;
+      const cols = getColors(p);
+      const col = (x.color && cols.find(c => c.name === x.color)) || cols[x.colorIdx || 0] || cols[0];
+      return (col && col.photo) || p.photo || null;
+    }catch(e){ return null; }
+  }
   function openOrders(){
     if(document.getElementById('vtMy')) return;
     const ov = document.createElement('div'); ov.id = 'vtMy';
@@ -5190,7 +5204,7 @@ footer a{color:#e9e2d3;}
       list.forEach((o, i) => {
         let pcs = 0, tot = 0;
         const its = o.items.map(x => { const q = (x.qty||1) * (x.pack > 1 ? x.pack : 1), amt = q * (x.price||0); pcs += q; tot += amt;
-          return '<div class="it">' + (x.photo ? '<img src="'+esc(x.photo)+'" alt="" loading="lazy">' : '<div class="ph"></div>') + '<div><b>'+esc(x.naam)+'</b>'+esc([x.color ? 'Colour: '+x.color : '', x.size ? 'Size '+x.size : '', x.design ? 'Design '+x.design : ''].filter(Boolean).join(' • '))+'<br>'+q+' pcs × ₹'+Number(x.price||0).toLocaleString('en-IN')+' = <b style="display:inline">₹'+amt.toLocaleString('en-IN')+'</b></div></div>'; }).join('');
+          return '<div class="it">' + (itemPhoto(x) ? '<img src="'+esc(itemPhoto(x))+'" alt="" loading="lazy">' : '<div class="ph"></div>') + '<div><b>'+esc(x.naam)+'</b>'+esc([x.color ? 'Colour: '+x.color : '', x.size ? 'Size '+x.size : '', x.design ? 'Design '+x.design : ''].filter(Boolean).join(' • '))+'<br>'+q+' pcs × ₹'+Number(x.price||0).toLocaleString('en-IN')+' = <b style="display:inline">₹'+amt.toLocaleString('en-IN')+'</b></div></div>'; }).join('');
         h += '<div class="od"><div class="oh"><span>Order <b>#'+esc(o.id)+'</b><br>'+new Date(o.ts).toLocaleString('en-IN',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'})+'</span><span class="st">✓ Order sent</span></div>'+its+'<div class="ft"><span>'+pcs+' pcs • ₹'+tot.toLocaleString('en-IN')+'</span><button type="button" class="rb" data-re="'+i+'">Order again</button></div></div>';
       });
       if(list.length) h += '<p style="font-size:.74rem;color:var(--muted);text-align:center;margin:6px 0 0">Order ki confirmation aur delivery update aapko WhatsApp par milega.</p>';
@@ -5421,7 +5435,7 @@ footer a{color:#e9e2d3;}
       await wait(1200 * (i + 1));
     }
     if(r && r.status === 429){              // phir bhi busy ho to customer ko error nahi: WhatsApp order chalne do
-      try{ const a = JSON.parse(localStorage.getItem('vt_my_orders') || '[]'); a.unshift({ id:'WA' + Date.now().toString(36).toUpperCase(), ts:Date.now(), name:c.name||'', mobile:c.mobile||'', items:snap.map(x => Object.assign({}, x, { photo:/^https?:/.test(x.photo||'') ? x.photo : null })) }); localStorage.setItem('vt_my_orders', JSON.stringify(a.slice(0, 40))); }catch(e){}
+      try{ const a = JSON.parse(localStorage.getItem('vt_my_orders') || '[]'); a.unshift({ id:'WA' + Date.now().toString(36).toUpperCase(), ts:Date.now(), name:c.name||'', mobile:c.mobile||'', items:snap.map(x => Object.assign({}, x, { photo: (x.photo && !/^(data|blob):/.test(x.photo)) ? x.photo : null })) }); localStorage.setItem('vt_my_orders', JSON.stringify(a.slice(0, 40))); }catch(e){}
       r = { ok:false, status:0, offline:true, error:'busy' };
     }
     if(r && r.ok){ try{ await VT.pullStock(true); }catch(e){} }   // ordered colour ka stock 0 ho gaya to turant website se hat jaye
